@@ -33,8 +33,10 @@ for (const [sym, tf, src] of [['BTCUSD', 'H1', 'BINANCE'], ['EURUSD', 'H1', 'TWE
   await p.goto(`${base}/markets/${sym}`); await p.waitForSelector('[data-testid=quote]:has-text("Bid")', { timeout: 20000 })
   if (tf !== 'H1') await p.click(`button[aria-pressed]:has-text("${tf}")`)
   const resP = p.waitForResponse(r => r.url().endsWith('/analyses') && r.request().method() === 'POST', { timeout: 60000 })
+  // Watch before clicking: a fast reply can clear the busy label before a later check looks.
+  const sawBusy = p.waitForSelector('button:has-text("Analysing…")', { timeout: 10000 }).then(() => true, () => false)
   await p.click(`button:has-text("Analyse ${sym} ${tf}")`)
-  ok(await p.isVisible('button:has-text("Analysing…")'), `${sym}: button shows "Analysing…" while waiting`)
+  ok(await sawBusy, `${sym}: button shows "Analysing…" while waiting`)
   const res = await resP; const a = await res.json()
   await p.waitForSelector('[data-testid=analysis-panel]', { timeout: 30000 })
   const panel = await p.textContent('[data-testid=analysis-panel]')

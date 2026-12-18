@@ -243,7 +243,7 @@ export function TradingPage() {
       </div>
       {a?.tradingHalted && <p role="alert" className="rounded-md bg-rose-950 px-4 py-2 text-sm text-rose-200">Trading is halted platform-wide by an administrator.</p>}
       {a && a.status !== 'ACTIVE' && <p role="alert" className="rounded-md bg-rose-950 px-4 py-2 text-sm text-rose-200">Account is {a.status}: a ledger check failed. Orders are blocked until it is reviewed.</p>}
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           ['Balance', a?.balance], ['Equity', a?.equity], ['Unrealised P&L', a?.unrealisedPnl], ['Open positions', a ? String(a.openPositions) : null],
         ].map(([label, v]) => (
