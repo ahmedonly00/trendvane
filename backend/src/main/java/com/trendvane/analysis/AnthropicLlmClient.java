@@ -15,11 +15,13 @@ import org.springframework.stereotype.Component;
 @Component
 class AnthropicLlmClient implements LlmClient {
 
-    static final String PROMPT_VERSION = "prompt-v1";
+    static final String PROMPT_VERSION = "prompt-v2";
     private static final String SYSTEM = """
         You explain a market analysis that software has already computed. Use only the numbers in FACTS, copied \
         exactly as written. Never compute, round, estimate or add any price, percentage, probability or level. \
         If status is NO_TRADE, explain the reasons and do not suggest an entry. Never promise profit or certainty. \
+        Do not use the words guarantee, guaranteed, risk-free, certain to, sure thing or 100%, not even in a negative \
+        sentence such as "no guarantee": a disclaimer is shown separately, and text containing them is rejected. \
         The confluence score is an uncalibrated rule score, not a probability. Plain English for a retail trader. \
         Return JSON matching the schema.""";
     private static final Logger log = LoggerFactory.getLogger(AnthropicLlmClient.class);
