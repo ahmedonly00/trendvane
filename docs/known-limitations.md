@@ -2,13 +2,13 @@
 
 This is an internal demo. Use these points to set expectations; the decision log in `implementation/technical-decisions.md` explains each one.
 
-## Not built (in MVP scope, not delivered)
+## Not built
 | Item | Status |
 |---|---|
-| Paper account reset | Not built. Workaround: register a new account. |
-| Position-size calculator | Not built. The risk engine still enforces max risk %, max lot and exposure on every order. |
-| Admin screen (user list, provider health, halt button) | API only: `PUT /api/v1/admin/trading-halt`, `POST /api/v1/admin/reconcile`, `GET /api/v1/market/status`. |
 | Strategy builder and backtester (Phase 4, MVP-stretch) | Not started. |
+| Provider health beyond "configured" | The admin page shows which feeds have keys, not live error rates. |
+
+Paper account reset, the position-size helper and the admin page were added on 18 Dec 2026. A reset keeps the order log; closed positions start over with the new account. The size helper suggests the largest volume that passes the risk-per-trade, max-lot and exposure checks; the order still goes through every risk check.
 
 ## Market data
 - **Indices (US30, NAS100, SPX500)** show "No market data". They need a paid Twelve Data plan (SPX: Pro, NDX: Grow) or a broker feed.

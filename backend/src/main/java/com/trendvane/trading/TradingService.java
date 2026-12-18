@@ -112,6 +112,64 @@ public class TradingService {
             open.size(), unrealised.isEmpty(), (String) a.get("status"), p.killSwitch(), halted(), MODE);
     }
 
+    /** Closes the current paper account and opens a fresh one; history stays with the closed account. */
+    @Transactional
+    public AccountDto resetAccount(UUID userId) {
+        UUID id = ensureAccount(userId);
+        String status = jdbc.queryForObject("SELECT status FROM paper_accounts WHERE id = ? FOR UPDATE", String.class, id);
+        if (!"ACTIVE".equals(status)) {
+            throw new ApiException(HttpStatus.CONFLICT, "ACCOUNT_NOT_ACTIVE", "The account is " + status + " pending review and cannot be reset.");
+        }
+        if (!openPositions(id).isEmpty()) {
+            throw new ApiException(HttpStatus.CONFLICT, "OPEN_POSITIONS", "Close your open positions before resetting the account.");
+        }
+        BigDecimal balance = jdbc.queryForObject("SELECT balance FROM paper_accounts WHERE id = ?", BigDecimal.class, id);
+        jdbc.update("UPDATE paper_accounts SET status = 'CLOSED' WHERE id = ?", id);
+        audit.record(userId, "PAPER_ACCOUNT_RESET", "paper_account", id, Map.of("closingBalance", balance));
+        return account(userId);
+    }
+
+    /** Volume for a given stop and risk %, from the same quote, equity and conversion the risk engine uses. */
+    @Transactional
+    public RiskEngine.Size positionSize(UUID userId, String symbol, String side, BigDecimal stopLoss, BigDecimal riskPct) {
+        Instrument inst = instruments.require(symbol);
+        String s = side == null ? "" : side.toUpperCase();
+        if (!s.equals("BUY") && !s.equals("SELL")) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "side must be BUY or SELL");
+        RiskProfile profile = riskProfile(userId);
+        BigDecimal pct = riskPct == null ? profile.maxRiskPctPerTrade() : riskPct;
+        if (pct.signum() <= 0 || pct.compareTo(profile.maxRiskPctPerTrade()) > 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED",
+                "Risk must be above 0 and at most your limit of " + profile.maxRiskPctPerTrade().stripTrailingZeros().toPlainString() + "%.");
+        }
+        UUID accountId = ensureAccount(userId);
+        BigDecimal balance = jdbc.queryForObject("SELECT balance FROM paper_accounts WHERE id = ?", BigDecimal.class, accountId);
+        List<OpenPos> open = openPositions(accountId);
+        Optional<BigDecimal> unrealised = unrealised(open);
+        Quote q = market.quote(inst.symbol()).filter(x -> x.isFresh(RiskEngine.maxQuoteAge(inst), Instant.now())).orElse(null);
+        Optional<BigDecimal> conv = quoteToUsd(inst);
+        if (q == null || conv.isEmpty() || unrealised.isEmpty()) {
+            throw new ApiException(HttpStatus.CONFLICT, "RISK_STALE_PRICE", "No fresh price available, so a size cannot be calculated.");
+        }
+        return RiskEngine.size(inst, s.equals("BUY"), q, stopLoss, conv.get(), balance.add(unrealised.get()), pct, profile,
+                existingNotional(open, inst))
+            .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "RISK_INVALID_STOP", "Stop loss must be on the losing side of the entry price."));
+    }
+
+    public record AdminUser(String email, String displayName, String role, Instant createdAt, String balance, int openPositions,
+                            String accountStatus) {
+    }
+
+    public List<AdminUser> adminUsers() {
+        return jdbc.query("""
+            SELECT u.email, u.display_name, u.role, u.created_at, a.balance, a.status AS account_status,
+              (SELECT count(*) FROM positions p WHERE p.account_id = a.id AND p.status = 'OPEN') AS open_positions
+            FROM users u LEFT JOIN paper_accounts a ON a.user_id = u.id AND a.status <> 'CLOSED'
+            ORDER BY u.created_at DESC LIMIT 200""", (rs, i) -> new AdminUser(rs.getString("email"), rs.getString("display_name"),
+            rs.getString("role"), rs.getTimestamp("created_at").toInstant(),
+            rs.getBigDecimal("balance") == null ? null : money(rs.getBigDecimal("balance")), rs.getInt("open_positions"),
+            rs.getString("account_status")));
+    }
+
     // ------------------------------------------------------------------ orders
 
     @Transactional
@@ -172,12 +230,7 @@ public class TradingService {
         List<OpenPos> open = openPositions(accountId);
         Optional<BigDecimal> unrealised = unrealised(open);
         BigDecimal equity = unrealised.map(balance::add).orElse(null);
-        BigDecimal existing = BigDecimal.ZERO;
-        for (OpenPos p : open) {
-            if (!p.symbol().equals(inst.symbol())) continue;
-            BigDecimal conv = quoteToUsd(inst).orElse(BigDecimal.ONE);
-            existing = existing.add(p.entry().multiply(p.volume()).multiply(inst.contractSize()).multiply(conv));
-        }
+        BigDecimal existing = existingNotional(open, inst);
         BigDecimal realisedToday = jdbc.queryForObject("""
             SELECT coalesce(sum(p.realised_pnl), 0) FROM positions p JOIN users u ON u.id = ?
             WHERE p.account_id = ? AND p.status = 'CLOSED'
@@ -424,6 +477,17 @@ public class TradingService {
             sum = sum.add(pnl(p, mark.get(), inst, conv.get()));
         }
         return Optional.of(sum);
+    }
+
+    /** USD notional already open on this instrument, valued at entry. */
+    private BigDecimal existingNotional(List<OpenPos> open, Instrument inst) {
+        BigDecimal existing = BigDecimal.ZERO;
+        for (OpenPos p : open) {
+            if (!p.symbol().equals(inst.symbol())) continue;
+            BigDecimal conv = quoteToUsd(inst).orElse(BigDecimal.ONE);
+            existing = existing.add(p.entry().multiply(p.volume()).multiply(inst.contractSize()).multiply(conv));
+        }
+        return existing;
     }
 
     /** Price a position closes at now: bid for a long, ask for a short, only if fresh. */

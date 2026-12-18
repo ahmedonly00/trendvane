@@ -13,6 +13,7 @@ const NAV = [
 export function AppLayout() {
   const { user, logout } = useAuth()
   const [open, setOpen] = useState(false)
+  const nav = user?.role === 'ADMIN' ? [...NAV, { to: '/admin', label: 'Admin' }] : NAV
   const link = ({ isActive }: { isActive: boolean }) =>
     `block rounded-md px-3 py-2 text-sm ${isActive ? 'bg-edge text-white' : 'text-slate-400 hover:bg-edge/60 hover:text-slate-200'}`
 
@@ -25,7 +26,7 @@ export function AppLayout() {
             <span aria-hidden className="size-3.5 rounded-full border-[3px] border-white" />Trendvane
           </span>
           <nav className="hidden gap-1 md:flex" aria-label="Main">
-            {NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.end} className={link}>{n.label}</NavLink>)}
+            {nav.map((n) => <NavLink key={n.to} to={n.to} end={n.end} className={link}>{n.label}</NavLink>)}
           </nav>
           <div className="ml-auto flex items-center gap-3 text-sm">
             <span className="hidden text-slate-400 sm:inline">{user?.displayName}</span>
@@ -34,7 +35,7 @@ export function AppLayout() {
         </div>
         {open && (
           <nav className="border-t border-edge px-4 py-2 md:hidden" aria-label="Main mobile">
-            {NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.end} className={link} onClick={() => setOpen(false)}>{n.label}</NavLink>)}
+            {nav.map((n) => <NavLink key={n.to} to={n.to} end={n.end} className={link} onClick={() => setOpen(false)}>{n.label}</NavLink>)}
           </nav>
         )}
       </header>

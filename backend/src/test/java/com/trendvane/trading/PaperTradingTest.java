@@ -186,6 +186,62 @@ class PaperTradingTest {
     }
 
     @Test
+    void positionSizeIsTheLargestVolumeTheRiskCheckAccepts() throws Exception {
+        // 1% of 10,000 = 100 USD; ask 100.10, stop 70.10 -> 30 USD per lot -> 3.333 lots (BTC step 0.001)
+        mvc.perform(get("/api/v1/trading/position-size").header("Authorization", auth)
+                .param("symbol", "BTCUSD").param("side", "BUY").param("stopLoss", "70.10"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.volume").value("3.333")).andExpect(jsonPath("$.maxRiskUsd").value("100.00"))
+            .andExpect(jsonPath("$.riskUsd").value("99.99")).andExpect(jsonPath("$.entry").value("100.10"))
+            .andExpect(jsonPath("$.limitedBy").value("RISK"));
+        order(auth, "s1", body("BUY", "3.334", "70.10", null)).andExpect(jsonPath("$.code").value("RISK_MAX_RISK_EXCEEDED"));
+        order(auth, "s2", body("BUY", "3.333", "70.10", null)).andExpect(jsonPath("$.status").value("FILLED"));
+
+        mvc.perform(get("/api/v1/trading/position-size").header("Authorization", auth)
+                .param("symbol", "BTCUSD").param("side", "BUY").param("stopLoss", "101.00"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RISK_INVALID_STOP"));
+        mvc.perform(get("/api/v1/trading/position-size").header("Authorization", auth)
+                .param("symbol", "BTCUSD").param("side", "BUY").param("stopLoss", "70.10").param("riskPct", "2"))
+            .andExpect(status().isBadRequest()); // above the user's 1% limit
+        btc.set(null);
+        mvc.perform(get("/api/v1/trading/position-size").header("Authorization", auth)
+                .param("symbol", "BTCUSD").param("side", "BUY").param("stopLoss", "70.10"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RISK_STALE_PRICE"));
+    }
+
+    @Test
+    void resetNeedsNoOpenPositionsAndStartsAFreshAccount() throws Exception {
+        String pos = JsonPath.read(order(auth, "r1", body("BUY", "1", "98.00", null)).andReturn().getResponse().getContentAsString(), "$.positionId");
+        UUID oldAcct = jdbc.queryForObject("SELECT account_id FROM positions WHERE id = ?::uuid", UUID.class, pos);
+        mvc.perform(post("/api/v1/trading/account/reset").header("Authorization", auth))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OPEN_POSITIONS"));
+        setBtc("101.00", "101.10");
+        mvc.perform(post("/api/v1/trading/positions/" + pos + "/close").header("Authorization", auth)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/trading/account").header("Authorization", auth)).andExpect(jsonPath("$.balance").value("10000.90"));
+
+        mvc.perform(post("/api/v1/trading/account/reset").header("Authorization", auth))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value("10000.00")).andExpect(jsonPath("$.openPositions").value(0));
+        mvc.perform(get("/api/v1/trading/positions").param("status", "CLOSED").header("Authorization", auth)).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/v1/trading/orders").header("Authorization", auth)).andExpect(jsonPath("$.length()").value(1)); // order history is kept
+        UUID newAcct = jdbc.queryForObject("SELECT id FROM paper_accounts WHERE status = 'ACTIVE' AND user_id = "
+            + "(SELECT user_id FROM paper_accounts WHERE id = ?)", UUID.class, oldAcct);
+        assertThat(newAcct).isNotEqualTo(oldAcct);
+        assertThat(trading.reconcile()).noneMatch(p -> p.startsWith(oldAcct.toString()) || p.startsWith(newAcct.toString()));
+        order(auth, "r2", body("BUY", "1", "98.00", null)).andExpect(jsonPath("$.status").value("FILLED"));
+    }
+
+    @Test
+    void adminSeesUsersOthersDoNot() throws Exception {
+        String admin = TestAuth.adminBearer(mvc);
+        String newest = TestAuth.newUserBearer(mvc); // listed first (newest first)
+        mvc.perform(get("/api/v1/admin/users").header("Authorization", newest)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/trading/account").header("Authorization", newest));
+        mvc.perform(get("/api/v1/admin/users").header("Authorization", admin))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].balance").value("10000.00"))
+            .andExpect(jsonPath("$[0].accountStatus").value("ACTIVE")).andExpect(jsonPath("$[0].role").value("USER"))
+            .andExpect(jsonPath("$[0].passwordHash").doesNotExist());
+    }
+
+    @Test
     void riskProfileIsValidated() throws Exception {
         mvc.perform(put("/api/v1/trading/risk-profile").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
             .content("{\"maxRiskPctPerTrade\":9,\"maxLot\":5,\"maxOpenPositions\":5,\"maxExposurePctPerInstrument\":10,\"maxDailyLossPct\":5}"))

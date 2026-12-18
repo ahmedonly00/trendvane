@@ -10,7 +10,8 @@ Every price, level and indicator comes from deterministic code. The AI (Claude) 
 | Accounts | Register, log in, refresh, log out, password reset (email via Mailpit in dev), profile and timezone |
 | Markets | BTC and ETH (Binance), 7 forex pairs and gold (Twelve Data). Candles M5–D1, EMA 20/50/200, RSI, ATR, MACD, Bollinger, support and resistance on the chart. Every chart shows its source and LIVE / STALE / UNAVAILABLE. |
 | Analysis | Trend, higher-timeframe bias, entry / stop / targets / reward:risk, or No trade with reasons. Claude explains the result; without a key a labelled template summary is used. History and detail pages. |
-| Paper trading | Market orders with a mandatory stop, 12 deterministic risk checks, idempotent orders, stop/target marking every 5 s, manual close, kill switch, admin trading halt, ledger reconciliation |
+| Paper trading | Market orders with a mandatory stop, 12 deterministic risk checks, a position-size helper, idempotent orders, stop/target marking every 5 s, manual close, account reset, kill switch, ledger reconciliation |
+| Admin | Admin page (for `ADMIN_EMAILS` users): trading halt for everyone, ledger check, data-feed status, user list |
 | Watchlist and dashboard | Last price, day change, recent analyses, account summary |
 
 Not in this build: see [docs/known-limitations.md](docs/known-limitations.md).
@@ -35,7 +36,7 @@ docker compose --profile app up -d --build
 | `JWT_SECRET` | Login. Any random string of 32+ bytes (`openssl rand -base64 48`) | The backend will not start |
 | `TWELVEDATA_API_KEY` | Forex and gold | Those instruments show "No market data" |
 | `ANTHROPIC_API_KEY` | AI explanations (model `claude-haiku-5-5`) | Analyses use a template summary, labelled "AI unavailable" |
-| `ADMIN_EMAILS` | Comma-separated emails that get the ADMIN role (trading halt, reconcile) | No admins |
+| `ADMIN_EMAILS` | Comma-separated emails that get the ADMIN role when they register (Admin page) | No admins |
 
 Crypto needs no key. Keys live in `.env` only, which git ignores. Never put a key in `.env.example`.
 
@@ -44,6 +45,7 @@ Crypto needs no key. Keys live in `.env` only, which git ignores. Never put a ke
 bash scripts/test-summary.sh                 # backend: unit + integration on real Postgres/Redis (Testcontainers)
 cd frontend && npm run lint && npm test && npm run build
 cd e2e && npm install && npm test            # browser checks against the running stack
+# admin checks run only with an admin login: ADMIN_EMAIL=... ADMIN_PASSWORD=... npm test
 ```
 The browser checks use the installed Microsoft Edge; set `BROWSER_PATH` for another Chromium browser and `BASE_URL` for another address. They use the real data feeds and, with a key, the real Claude API (a fraction of a cent per analysis). The analysis check waits a minute between Twelve Data instruments because the free plan allows 8 requests per minute.
 

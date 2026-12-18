@@ -57,6 +57,17 @@ class TradingController {
     }
 
     /** Market order on the simulated account. Rejections are stored and answered with 422 and a stable code. */
+    @PostMapping("/account/reset")
+    TradingService.AccountDto resetAccount() {
+        return trading.resetAccount(CurrentUser.id());
+    }
+
+    @GetMapping("/position-size")
+    RiskEngine.Size positionSize(@RequestParam String symbol, @RequestParam String side, @RequestParam BigDecimal stopLoss,
+                                 @RequestParam(required = false) BigDecimal riskPct) {
+        return trading.positionSize(CurrentUser.id(), symbol, side, stopLoss, riskPct);
+    }
+
     @PostMapping("/orders")
     ResponseEntity<TradingService.OrderDto> place(@RequestHeader("Idempotency-Key") String key, @Valid @RequestBody PlaceOrder req) {
         if (key.isBlank() || key.length() > 100) {

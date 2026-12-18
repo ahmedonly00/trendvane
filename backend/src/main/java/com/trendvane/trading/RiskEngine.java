@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Deterministic pre-trade checks, in order; the first failure wins. Nothing (including AI output) bypasses this.
@@ -115,6 +116,42 @@ final class RiskEngine {
         }
         snap.put("entry", entry.toPlainString());
         return new Decision(null, null, snap);
+    }
+
+    /** limitedBy: RISK, MAX_LOT or EXPOSURE, whichever gave the smallest volume. */
+    record Size(String entry, String stopDistance, String riskPerLotUsd, String maxRiskUsd, String volume, String riskUsd,
+                String limitedBy) {
+    }
+
+    /**
+     * Largest volume that passes the risk, lot and exposure checks of evaluate() (same formulas), rounded down to the lot step.
+     * volume is null when even the minimum lot fails. Empty if the stop is on the wrong side.
+     */
+    static Optional<Size> size(Instrument inst, boolean buy, Quote q, BigDecimal stopLoss, BigDecimal quoteToUsd,
+                               BigDecimal equity, BigDecimal riskPct, RiskProfile profile, BigDecimal existingNotionalUsd) {
+        BigDecimal entry = buy ? q.ask() : q.bid();
+        BigDecimal stopDist = buy ? entry.subtract(stopLoss) : stopLoss.subtract(entry);
+        if (stopDist.signum() <= 0) return Optional.empty();
+        BigDecimal riskPerLot = stopDist.multiply(inst.contractSize()).multiply(quoteToUsd);
+        BigDecimal maxRisk = equity.multiply(riskPct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
+        BigDecimal byRisk = steps(maxRisk, riskPerLot, inst);
+        BigDecimal maxNotional = equity.multiply(profile.maxExposurePctPerInstrument()).movePointLeft(2)
+            .multiply(leverageCap(inst)).setScale(2, RoundingMode.HALF_EVEN);
+        BigDecimal byExposure = steps(maxNotional.subtract(existingNotionalUsd).max(BigDecimal.ZERO),
+            entry.multiply(inst.contractSize()).multiply(quoteToUsd), inst);
+        BigDecimal byLot = inst.maxLot().min(profile.maxLot());
+        BigDecimal vol = byRisk.min(byExposure).min(byLot);
+        String limitedBy = vol.compareTo(byRisk) == 0 ? "RISK" : vol.compareTo(byExposure) == 0 ? "EXPOSURE" : "MAX_LOT";
+        boolean tooSmall = vol.compareTo(inst.minLot()) < 0;
+        return Optional.of(new Size(entry.toPlainString(), stopDist.toPlainString(),
+            riskPerLot.setScale(2, RoundingMode.HALF_EVEN).toPlainString(), maxRisk.toPlainString(),
+            tooSmall ? null : vol.stripTrailingZeros().toPlainString(),
+            tooSmall ? null : riskPerLot.multiply(vol).setScale(2, RoundingMode.HALF_EVEN).toPlainString(), limitedBy));
+    }
+
+    /** How many whole lot steps fit in budget at perLot each, as a volume. */
+    private static BigDecimal steps(BigDecimal budget, BigDecimal perLot, Instrument inst) {
+        return budget.divide(perLot.multiply(inst.lotStep()), 0, RoundingMode.FLOOR).multiply(inst.lotStep());
     }
 
     private static Decision reject(String code, String detail, Map<String, Object> snap) {

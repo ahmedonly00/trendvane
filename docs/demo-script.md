@@ -15,17 +15,13 @@
 | 3 | **Markets → EURUSD**, then **NAS100**. | EURUSD: LIVE · TWELVEDATA and an amber "simulated spread" (the free plan gives a last price only). NAS100: "No market data". The app shows nothing rather than an estimate. **Pace it:** the free Twelve Data plan allows 8 requests a minute, so leave about a minute between forex/gold instruments. |
 | 4 | Back on **BTCUSD H1**, press **Analyse H1**. | Left card, "Computed": the setup or No trade with reasons, the data source and the engine version. Right card, "AI explanation · claude-haiku-5-5": the wording. Every number in it is checked against the computed facts; an explanation with an invented number is retried once, then replaced by the template. Also note the disclaimer. |
 | 5 | **Analyses** page; open one. | History is per user, and an analysis is stored exactly as shown. |
-| 6 | If step 4 gave a setup: **Paper trade this setup**. Otherwise **Trading**, BUY 0.01 BTCUSD with a stop about 1% below the price. | The ticket is prefilled from the analysis, and the same risk checks apply. Try a stop on the wrong side first: it is rejected with a reason. |
+| 6 | If step 4 gave a setup: **Paper trade this setup**. Otherwise **Trading**: BUY BTCUSD, stop about 1% below the price, then **Size for my max risk**. | The ticket is prefilled from the analysis, and the same risk checks apply. The size helper shows what the volume risks and which limit capped it. Try a stop on the wrong side first: it is rejected with a reason. |
 | 7 | Watch the open position for a few seconds, then **Close**. | Marked every 5 s. P&L includes the spread. The closed trade moves to history and the balance updates. |
 | 8 | Set **Max lots per order** to 0.01 in Risk controls, **Save limits**, then try 0.05. | Rejected by the deterministic risk engine. The AI has no way around it. |
 | 9 | **Stop everything** (kill switch). Try an order. Turn it off. | Orders are refused while it is on; open positions are closed if they have a fresh price. |
 | 10 | Narrow the browser to phone width. | Layout works on mobile; the positions table scrolls sideways. |
-
-**Optional: admin halt.** Needs your email in `ADMIN_EMAILS` and a restart. With your access token:
-```bash
-curl -X PUT localhost:8081/api/v1/admin/trading-halt -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"halted":true}'
-```
-All users' orders are then refused until it is set back to `false`. There is no admin screen yet.
+| 11 | Optional, as an admin (email in `ADMIN_EMAILS` when the account was registered): **Admin**. Halt all trading, show it on a user's Trading page, then resume. **Run now** on the ledger check. | One switch stops every user's orders. Every balance is checked against its ledger. The feed status shows which data sources are configured. |
+| 12 | **Reset paper account** (Trading page, with no open positions). | A fresh 10,000.00 account; the order log is kept. |
 
 **Likely questions**
 - *Is this real money?* No. Paper account only; no broker is connected.

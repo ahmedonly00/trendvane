@@ -5,10 +5,12 @@ import { api, ApiError } from '../api/client'
 import { useInstruments, useQuote } from '../api/market'
 import {
   useAccount, useOrders, usePositions, useRiskProfile,
-  type Order, type OrderTicketPrefill, type Position, type RiskLimits,
+  type Order, type OrderTicketPrefill, type Position, type PositionSize, type RiskLimits,
 } from '../api/trading'
 import { DataBadge } from '../components/DataBadge'
 import { FormError } from '../components/FormField'
+
+const LIMIT = { RISK: 'max risk per trade', MAX_LOT: 'max lots', EXPOSURE: 'exposure limit' } as const
 
 const pnlClass = (v: string | null) => (v == null ? 'text-slate-400' : +v >= 0 ? 'text-emerald-300' : 'text-rose-300')
 
@@ -50,7 +52,11 @@ function OrderTicket({ prefill }: { prefill?: OrderTicketPrefill }) {
     onError: (e) => { if (e instanceof ApiError) setKey(crypto.randomUUID()) },
     onSettled: invalidate,
   })
-  const edit = <T,>(set: (v: T) => void) => (v: T) => { set(v); setResult(null); submit.reset() }
+  const size = useMutation({
+    mutationFn: () => api<PositionSize>(`/trading/position-size?${new URLSearchParams({ symbol, side, stopLoss })}`),
+    onSuccess: (s) => { if (s.volume) setVolume(s.volume) },
+  })
+  const edit = <T,>(set: (v: T) => void) => (v: T) => { set(v); setResult(null); submit.reset(); size.reset() }
   const onSubmit = (e: FormEvent) => { e.preventDefault(); setResult(null); submit.mutate() }
   const err = submit.error instanceof ApiError ? submit.error : null
 
@@ -85,6 +91,18 @@ function OrderTicket({ prefill }: { prefill?: OrderTicketPrefill }) {
         <label className="col-span-2 text-sm"><span className="label">Take profit (optional)</span>
           <input className="input" inputMode="decimal" value={takeProfit} onChange={(e) => edit(setTakeProfit)(e.target.value)} />
         </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <button type="button" className="btn-ghost text-xs" disabled={!stopLoss || size.isPending} onClick={() => size.mutate()}>
+          Size for my max risk
+        </button>
+        {size.data && (size.data.volume
+          ? <span className="text-slate-300">
+              {size.data.volume} lots risks {size.data.riskUsd} of {size.data.maxRiskUsd} USD allowed
+              {size.data.limitedBy !== 'RISK' && ` (capped by your ${size.data.limitedBy === 'MAX_LOT' ? 'max lots' : 'exposure limit'})`}
+            </span>
+          : <span className="text-amber-300">Even the minimum lot breaks your {LIMIT[size.data.limitedBy]}: change the limit or move the stop.</span>)}
+        {size.error instanceof ApiError && <span className="text-rose-300">{size.error.message}</span>}
       </div>
       {inst && <p className="text-xs text-slate-500">Lot = {inst.symbol === 'BTCUSD' || inst.symbol === 'ETHUSD' ? '1 coin' : 'standard contract'}. Stop loss is required.</p>}
       {quote.data?.spreadSimulated && <p className="text-xs text-amber-300">Spread is simulated: the data plan gives a last price only, so fills use that price ± a fixed spread.</p>}
@@ -193,6 +211,24 @@ function RiskPanel() {
   )
 }
 
+function ResetAccount() {
+  const invalidate = useInvalidateTrading()
+  const reset = useMutation({
+    mutationFn: () => api('/trading/account/reset', { method: 'POST' }),
+    onSettled: invalidate,
+  })
+  const onClick = () => {
+    if (window.confirm('Start a new paper account with 10,000.00 USD? Closed positions start over; your order log is kept.')) reset.mutate()
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
+      {reset.isSuccess && <span role="status" className="text-emerald-300">New paper account started.</span>}
+      {reset.error instanceof ApiError && <span role="alert" className="text-rose-300">{reset.error.message}</span>}
+      <button className="btn-ghost text-xs" disabled={reset.isPending} onClick={onClick}>Reset paper account</button>
+    </div>
+  )
+}
+
 export function TradingPage() {
   const prefill = useLocation().state as OrderTicketPrefill | undefined
   const account = useAccount()
@@ -217,6 +253,7 @@ export function TradingPage() {
           </div>
         ))}
       </div>
+      <ResetAccount />
       <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
         <div className="space-y-4">
           <OrderTicket key={prefill?.analysisId ?? 'manual'} prefill={prefill} />

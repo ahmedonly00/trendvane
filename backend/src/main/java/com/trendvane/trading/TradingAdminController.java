@@ -35,6 +35,11 @@ class TradingAdminController {
         return Map.of("halted", trading.halted());
     }
 
+    @GetMapping("/users")
+    List<TradingService.AdminUser> users() {
+        return trading.adminUsers();
+    }
+
     @PostMapping("/reconcile")
     Map<String, List<String>> reconcile() {
         return Map.of("problems", trading.reconcile());

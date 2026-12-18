@@ -47,6 +47,16 @@ export interface Order {
   source: string
   createdAt: string
 }
+export interface PositionSize {
+  entry: string
+  stopDistance: string
+  riskPerLotUsd: string
+  maxRiskUsd: string
+  volume: string | null
+  riskUsd: string | null
+  limitedBy: 'RISK' | 'MAX_LOT' | 'EXPOSURE'
+}
+
 export interface RiskLimits {
   maxRiskPctPerTrade: number
   maxLot: number

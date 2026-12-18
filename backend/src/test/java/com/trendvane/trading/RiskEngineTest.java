@@ -49,6 +49,32 @@ class RiskEngineTest {
     }
 
     @Test
+    void sizeIsRoundedDownCappedAndRefusedWhenTooSmall() {
+        Quote q = OK.quote(); // ask 100.10
+        // stop 99.00 -> 1.10 risk per lot; 1% of 10,000 = 100 USD -> 90.9 lots, capped at the profile's 5
+        RiskEngine.Size capped = RiskEngine.size(BTC, true, q, new BigDecimal("99.00"), BigDecimal.ONE, new BigDecimal("10000"),
+            new BigDecimal("1"), DEFAULTS, BigDecimal.ZERO).orElseThrow();
+        assertThat(capped.volume()).isEqualTo("5");
+        assertThat(capped.limitedBy()).isEqualTo("MAX_LOT");
+        assertThat(capped.riskUsd()).isEqualTo("5.50");
+        // stop 70.10 -> 30 per lot; 100 USD -> 3.333.. rounded down to the 0.01 step
+        assertThat(RiskEngine.size(BTC, true, q, new BigDecimal("70.10"), BigDecimal.ONE, new BigDecimal("10000"),
+            new BigDecimal("1"), DEFAULTS, BigDecimal.ZERO).orElseThrow().volume()).isEqualTo("3.33");
+        // exposure cap 10% x 2 leverage = 2,000 USD; with 1,990 already open only 0.09 lots (9.01 USD) still fit
+        RiskEngine.Size exposure = RiskEngine.size(BTC, true, q, new BigDecimal("99.00"), BigDecimal.ONE, new BigDecimal("10000"),
+            new BigDecimal("1"), DEFAULTS, new BigDecimal("1990")).orElseThrow();
+        assertThat(exposure.volume()).isEqualTo("0.09");
+        assertThat(exposure.limitedBy()).isEqualTo("EXPOSURE");
+        RiskEngine.Size tiny = RiskEngine.size(BTC, true, q, new BigDecimal("70.10"), BigDecimal.ONE, new BigDecimal("10"),
+            new BigDecimal("1"), DEFAULTS, BigDecimal.ZERO).orElseThrow();
+        assertThat(tiny.volume()).isNull(); // 0.10 USD allowed, the minimum lot risks 0.30
+        assertThat(RiskEngine.size(BTC, true, q, new BigDecimal("101.00"), BigDecimal.ONE, new BigDecimal("10000"),
+            new BigDecimal("1"), DEFAULTS, BigDecimal.ZERO)).isEmpty(); // stop above a BUY entry
+        assertThat(RiskEngine.size(BTC, false, q, new BigDecimal("130.00"), BigDecimal.ONE, new BigDecimal("10000"),
+            new BigDecimal("1"), DEFAULTS, BigDecimal.ZERO).orElseThrow().entry()).isEqualTo("100.00"); // SELL enters at the bid
+    }
+
+    @Test
     void validOrderPasses() {
         RiskEngine.Decision d = RiskEngine.evaluate(good, OK);
         assertThat(d.approved()).isTrue();

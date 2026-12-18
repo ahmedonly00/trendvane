@@ -30,10 +30,10 @@ const made = []
 for (const [sym, tf, src] of [['BTCUSD', 'H1', 'BINANCE'], ['EURUSD', 'H1', 'TWELVEDATA'], ['XAUUSD', 'H4', 'TWELVEDATA']]) {
   // Free Twelve Data plan: 8 requests/min. Let the window reset before the second Twelve Data instrument.
   if (sym === 'XAUUSD') await p.waitForTimeout(61000)
-  await p.goto(`${base}/markets/${sym}`); await p.waitForSelector('[data-testid=quote]', { timeout: 20000 })
+  await p.goto(`${base}/markets/${sym}`); await p.waitForSelector('[data-testid=quote]:has-text("Bid")', { timeout: 20000 })
   if (tf !== 'H1') await p.click(`button[aria-pressed]:has-text("${tf}")`)
   const resP = p.waitForResponse(r => r.url().endsWith('/analyses') && r.request().method() === 'POST', { timeout: 60000 })
-  await p.click(`button:has-text("Analyse ${tf}")`)
+  await p.click(`button:has-text("Analyse ${sym} ${tf}")`)
   ok(await p.isVisible('button:has-text("Analysing…")'), `${sym}: button shows "Analysing…" while waiting`)
   const res = await resP; const a = await res.json()
   await p.waitForSelector('[data-testid=analysis-panel]', { timeout: 30000 })
