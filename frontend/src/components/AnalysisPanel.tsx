@@ -1,0 +1,87 @@
+import { Link } from 'react-router'
+import type { Analysis } from '../api/analysis'
+import type { OrderTicketPrefill } from '../api/trading'
+
+const REASON: Record<string, string> = {
+  HTF_CONFLICT: 'Higher timeframe disagrees',
+  RANGE_NO_EDGE: 'No clear trend',
+  RR_BELOW_MIN: 'Reward-to-risk below 1.5',
+  STOP_TOO_TIGHT: 'Stop would be too tight',
+  STOP_TOO_WIDE: 'Stop would be too wide',
+  NOT_AT_LEVEL: 'Price not at a key level',
+  RSI_OUT_OF_ZONE: 'RSI outside the entry zone',
+  VOLATILITY_EXTREME: 'Volatility extreme',
+  DATA_STALE: 'Market data is stale',
+  QUOTE_STALE: 'Live price is stale',
+  INSUFFICIENT_HISTORY: 'Not enough price history',
+  NO_STOP_LEVEL: 'No swing level for a stop',
+}
+
+function Row({ label, value }: { label: string; value: string | null }) {
+  return (
+    <div className="flex justify-between gap-4 text-sm">
+      <span className="text-slate-400">{label}</span>
+      <span className="font-mono text-slate-100">{value ?? '—'}</span>
+    </div>
+  )
+}
+
+/** Labels which parts are computed by rules and which are the AI's wording. */
+export function AnalysisPanel({ a }: { a: Analysis }) {
+  const i = a.interpretation
+  const prefill: OrderTicketPrefill | null =
+    a.status === 'SETUP' && a.direction && a.stopLoss
+      ? { symbol: a.symbol, side: a.direction, stopLoss: a.stopLoss, takeProfit: a.takeProfit1, analysisId: a.id }
+      : null
+  return (
+    // two columns only when the parent @container is wide (side panel stays stacked)
+    <div className="grid gap-3 @3xl:grid-cols-2" data-testid="analysis-panel">
+      <section className="card space-y-3 p-4">
+        <header className="flex items-center justify-between">
+          <h3 className="font-medium text-white">
+            {a.symbol} {a.timeframe} · {a.status === 'SETUP' ? `${a.direction} setup` : 'No trade'}
+          </h3>
+          <span className="rounded bg-sky-500/15 px-2 py-0.5 text-xs text-sky-300 ring-1 ring-sky-500/30">Computed</span>
+        </header>
+        {a.status === 'SETUP' ? (
+          <div className="space-y-1">
+            <Row label="Entry" value={a.entry} />
+            <Row label="Stop loss" value={a.stopLoss} />
+            <Row label="Target 1" value={a.takeProfit1} />
+            <Row label="Target 2" value={a.takeProfit2} />
+            <Row label="Reward : risk" value={a.riskReward} />
+            <Row label="Rule score" value={`${a.confluenceScore} (${a.facts.setup?.confluenceBand ?? ''})`} />
+            <p className="text-xs text-slate-500">Uncalibrated rule score, not a probability.</p>
+          </div>
+        ) : (
+          <ul className="list-disc space-y-1 pl-5 text-sm text-slate-300">
+            {(a.facts.noTradeReasons ?? []).map((r) => <li key={r}>{REASON[r] ?? r}</li>)}
+          </ul>
+        )}
+        <p className="text-xs text-slate-500">
+          Data: {a.dataSource}{a.dataAsOf ? ` · as of ${new Date(a.dataAsOf).toLocaleString()}` : ''} · engine {a.engineVersion}
+        </p>
+        {prefill && (
+          <Link to="/trading" state={prefill} className="btn-primary inline-block text-sm">Paper trade this setup</Link>
+        )}
+      </section>
+      <section className="card space-y-2 p-4">
+        <header className="flex items-center justify-between">
+          <h3 className="font-medium text-white">Explanation</h3>
+          {a.interpretationSource === 'LLM' ? (
+            <span className="rounded bg-violet-500/15 px-2 py-0.5 text-xs text-violet-300 ring-1 ring-violet-500/30">AI explanation · {a.model}</span>
+          ) : (
+            <span className="rounded bg-slate-500/15 px-2 py-0.5 text-xs text-slate-300 ring-1 ring-slate-500/30">AI unavailable · generated summary</span>
+          )}
+        </header>
+        <p className="text-sm text-slate-200">{i.summary}</p>
+        <p className="text-sm text-slate-400">{i.trendNarrative}</p>
+        <p className="text-sm text-slate-400">{i.setupNarrative}</p>
+        <p className="text-sm text-emerald-300/90">▲ {i.bullishScenario}</p>
+        <p className="text-sm text-rose-300/90">▼ {i.bearishScenario}</p>
+        {i.risks?.length > 0 && <p className="text-xs text-slate-500">Risks: {i.risks.join(' · ')}</p>}
+        <p className="text-xs text-slate-500">{a.disclaimer}</p>
+      </section>
+    </div>
+  )
+}

@@ -1,0 +1,248 @@
+import { useState, type FormEvent } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useLocation } from 'react-router'
+import { api, ApiError } from '../api/client'
+import { useInstruments, useQuote } from '../api/market'
+import {
+  useAccount, useOrders, usePositions, useRiskProfile,
+  type Order, type OrderTicketPrefill, type Position, type RiskLimits,
+} from '../api/trading'
+import { DataBadge } from '../components/DataBadge'
+import { FormError } from '../components/FormField'
+
+const pnlClass = (v: string | null) => (v == null ? 'text-slate-400' : +v >= 0 ? 'text-emerald-300' : 'text-rose-300')
+
+function useInvalidateTrading() {
+  const qc = useQueryClient()
+  return () => ['account', 'positions', 'orders', 'risk-profile'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
+}
+
+function OrderTicket({ prefill }: { prefill?: OrderTicketPrefill }) {
+  const instruments = useInstruments()
+  const [symbol, setSymbol] = useState(prefill?.symbol ?? 'BTCUSD')
+  const [side, setSide] = useState<'BUY' | 'SELL'>(prefill?.side ?? 'BUY')
+  const [volume, setVolume] = useState('0.01')
+  const [stopLoss, setStopLoss] = useState(prefill?.stopLoss ?? '')
+  const [takeProfit, setTakeProfit] = useState(prefill?.takeProfit ?? '')
+  // One key per intended order: a retry of the same ticket reuses it, so a network retry never double-fills.
+  const [key, setKey] = useState(() => crypto.randomUUID())
+  const [result, setResult] = useState<string | null>(null)
+  const quote = useQuote(symbol)
+  const precision = instruments.data?.find((i) => i.symbol === symbol)?.pricePrecision ?? 5
+  const invalidate = useInvalidateTrading()
+  const inst = instruments.data?.find((i) => i.symbol === symbol)
+
+  const submit = useMutation({
+    mutationFn: () => api<Order>('/trading/orders', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': key },
+      body: {
+        symbol, side, volume: +volume, stopLoss: +stopLoss,
+        takeProfit: takeProfit ? +takeProfit : null,
+        analysisId: prefill && prefill.symbol === symbol ? prefill.analysisId : null,
+      },
+    }),
+    onSuccess: (o) => {
+      setResult(`Filled ${o.side} ${o.volume} ${o.symbol} at ${o.fillPrice} (simulated).`)
+      setKey(crypto.randomUUID())
+    },
+    // A server answer (e.g. a risk rejection) is final for that key; on a network error the key is kept so a retry can't double-fill.
+    onError: (e) => { if (e instanceof ApiError) setKey(crypto.randomUUID()) },
+    onSettled: invalidate,
+  })
+  const edit = <T,>(set: (v: T) => void) => (v: T) => { set(v); setResult(null); submit.reset() }
+  const onSubmit = (e: FormEvent) => { e.preventDefault(); setResult(null); submit.mutate() }
+  const err = submit.error instanceof ApiError ? submit.error : null
+
+  return (
+    <form onSubmit={onSubmit} className="card space-y-3 p-4" aria-label="Order ticket">
+      <div className="flex items-center justify-between">
+        <h2 className="font-medium text-white">Market order</h2>
+        {quote.data && <DataBadge status={quote.data.dataStatus} source={quote.data.source} asOf={quote.data.asOf} />}
+      </div>
+      {prefill && <p className="text-xs text-sky-300">Prefilled from analysis. Review it: the same risk checks apply as for any order.</p>}
+      <div className="grid grid-cols-2 gap-3">
+        <label className="col-span-2 text-sm">
+          <span className="label">Instrument</span>
+          <select className="input" value={symbol} onChange={(e) => edit(setSymbol)(e.target.value)}>
+            {instruments.data?.map((i) => <option key={i.symbol} value={i.symbol}>{i.symbol}</option>)}
+          </select>
+        </label>
+        <div role="group" aria-label="Side" className="col-span-2 grid grid-cols-2 gap-2">
+          {(['BUY', 'SELL'] as const).map((s) => (
+            <button type="button" key={s} aria-pressed={side === s} onClick={() => edit(setSide)(s)}
+              className={`btn ${side === s ? (s === 'BUY' ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white') : 'bg-edge text-slate-300'}`}>
+              {s} {quote.data?.mid ? (+(s === 'BUY' ? quote.data.ask : quote.data.bid)!).toFixed(precision) : ''}
+            </button>
+          ))}
+        </div>
+        <label className="text-sm"><span className="label">Volume (lots)</span>
+          <input className="input" inputMode="decimal" value={volume} onChange={(e) => edit(setVolume)(e.target.value)} required />
+        </label>
+        <label className="text-sm"><span className="label">Stop loss</span>
+          <input className="input" inputMode="decimal" value={stopLoss} onChange={(e) => edit(setStopLoss)(e.target.value)} required />
+        </label>
+        <label className="col-span-2 text-sm"><span className="label">Take profit (optional)</span>
+          <input className="input" inputMode="decimal" value={takeProfit} onChange={(e) => edit(setTakeProfit)(e.target.value)} />
+        </label>
+      </div>
+      {inst && <p className="text-xs text-slate-500">Lot = {inst.symbol === 'BTCUSD' || inst.symbol === 'ETHUSD' ? '1 coin' : 'standard contract'}. Stop loss is required.</p>}
+      {quote.data?.spreadSimulated && <p className="text-xs text-amber-300">Spread is simulated: the data plan gives a last price only, so fills use that price ± a fixed spread.</p>}
+      {err && <FormError message={`${err.code}: ${err.message}`} />}
+      {result && <p role="status" className="text-sm text-emerald-300">{result}</p>}
+      <button className="btn-primary w-full" disabled={submit.isPending || quote.data?.dataStatus !== 'LIVE'}>
+        {quote.data && quote.data.dataStatus !== 'LIVE' ? 'No live price' : submit.isPending ? 'Placing…' : `Place simulated ${side}`}
+      </button>
+    </form>
+  )
+}
+
+function PositionsTable({ rows, open }: { rows: Position[]; open: boolean }) {
+  const invalidate = useInvalidateTrading()
+  const close = useMutation({
+    mutationFn: (id: string) => api<Position>(`/trading/positions/${id}/close`, { method: 'POST' }),
+    onSettled: invalidate,
+  })
+  if (rows.length === 0) return <p className="px-4 py-3 text-sm text-slate-500">{open ? 'No open positions.' : 'No closed positions yet.'}</p>
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[36rem] whitespace-nowrap text-sm [&_td]:pr-3 [&_th]:pr-3">
+        <thead className="text-left text-xs text-slate-500">
+          <tr>
+            <th className="px-3 py-2">Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>SL</th><th>TP</th>
+            {open ? <><th>Price</th><th>P&amp;L (USD)</th><th /></> : <><th>Close</th><th>Reason</th><th>P&amp;L (USD)</th></>}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-edge font-mono">
+          {rows.map((p) => (
+            <tr key={p.id}>
+              <td className="px-3 py-2 font-sans text-white">{p.symbol}</td>
+              <td className={p.side === 'BUY' ? 'text-emerald-300' : 'text-rose-300'}>{p.side}</td>
+              <td>{p.volume}</td><td>{p.entryPrice}</td><td>{p.stopLoss}</td><td>{p.takeProfit ?? '—'}</td>
+              {open ? (
+                <>
+                  <td>{p.priceStale ? <span className="font-sans text-xs text-amber-300">price stale</span> : p.currentPrice}</td>
+                  <td className={pnlClass(p.unrealisedPnl)}>{p.unrealisedPnl ?? '—'}</td>
+                  <td className="px-2 text-right font-sans">
+                    <button className="btn-ghost text-xs" disabled={close.isPending || p.priceStale} onClick={() => close.mutate(p.id)}>Close</button>
+                  </td>
+                </>
+              ) : (
+                <><td>{p.closePrice}</td><td className="font-sans text-xs text-slate-400">{p.closeReason}</td>
+                  <td className={pnlClass(p.realisedPnl)}>{p.realisedPnl}</td></>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {close.error instanceof ApiError && <p role="alert" className="px-3 py-2 text-sm text-rose-300">{close.error.message}</p>}
+    </div>
+  )
+}
+
+function RiskPanel() {
+  const profile = useRiskProfile()
+  const account = useAccount()
+  const invalidate = useInvalidateTrading()
+  const [draft, setDraft] = useState<RiskLimits | null>(null)
+  const limits = draft ?? profile.data
+  const save = useMutation({
+    mutationFn: (l: RiskLimits) => api<RiskLimits>('/trading/risk-profile', { method: 'PUT', body: l }),
+    onSuccess: () => setDraft(null),
+    onSettled: invalidate,
+  })
+  const kill = useMutation({
+    mutationFn: (enabled: boolean) => api<{ closed: number; notClosed: string[] }>('/trading/kill-switch', {
+      method: 'POST', body: { enabled, closePositions: enabled },
+    }),
+    onSettled: invalidate,
+  })
+  if (!limits) return null
+  const field = (k: keyof RiskLimits, label: string) => (
+    <label className="text-sm" key={k}>
+      <span className="label">{label}</span>
+      <input className="input" inputMode="decimal" value={String(limits[k])}
+        onChange={(e) => setDraft({ ...limits, [k]: e.target.value as unknown as number })} />
+    </label>
+  )
+  const on = !!account.data?.killSwitch
+  return (
+    <section className="card space-y-3 p-4">
+      <h2 className="font-medium text-white">Risk controls</h2>
+      <div className={`flex items-center justify-between rounded-md p-3 ${on ? 'bg-rose-950/60 ring-1 ring-rose-700' : 'bg-edge/40'}`}>
+        <div>
+          <p className="text-sm text-white">Kill switch {on ? 'ON' : 'off'}</p>
+          <p className="text-xs text-slate-400">{on ? 'New orders are blocked.' : 'Turning it on closes all positions and blocks new orders.'}</p>
+        </div>
+        <button className={on ? 'btn-ghost text-sm' : 'btn bg-rose-600 text-sm text-white hover:bg-rose-500'} disabled={kill.isPending}
+          onClick={() => kill.mutate(!on)}>{on ? 'Turn off' : 'Stop everything'}</button>
+      </div>
+      {kill.data && kill.data.notClosed.length > 0 && (
+        <p role="alert" className="text-sm text-amber-300">{kill.data.notClosed.length} position(s) had no fresh price and are still open.</p>
+      )}
+      <form className="grid grid-cols-2 gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(limits) }}>
+        {field('maxRiskPctPerTrade', 'Max risk per trade (%)')}
+        {field('maxDailyLossPct', 'Max daily loss (%)')}
+        {field('maxOpenPositions', 'Max open positions')}
+        {field('maxLot', 'Max lots per order')}
+        {field('maxExposurePctPerInstrument', 'Max exposure per instrument (%)')}
+        <div className="flex items-end"><button className="btn-ghost w-full text-sm" disabled={!draft || save.isPending}>Save limits</button></div>
+      </form>
+      {save.error instanceof ApiError && <FormError message={save.error.message} />}
+    </section>
+  )
+}
+
+export function TradingPage() {
+  const prefill = useLocation().state as OrderTicketPrefill | undefined
+  const account = useAccount()
+  const open = usePositions('OPEN')
+  const closed = usePositions('CLOSED')
+  const orders = useOrders()
+  const a = account.data
+  return (
+    <div className="space-y-4">
+      <div role="note" className="rounded-md bg-amber-500/15 px-4 py-2 text-center text-sm font-medium tracking-wide text-amber-200 ring-1 ring-amber-500/40">
+        SIMULATED ACCOUNT · paper trading with virtual funds · no real orders are sent
+      </div>
+      {a?.tradingHalted && <p role="alert" className="rounded-md bg-rose-950 px-4 py-2 text-sm text-rose-200">Trading is halted platform-wide by an administrator.</p>}
+      {a && a.status !== 'ACTIVE' && <p role="alert" className="rounded-md bg-rose-950 px-4 py-2 text-sm text-rose-200">Account is {a.status}: a ledger check failed. Orders are blocked until it is reviewed.</p>}
+      <div className="grid gap-3 sm:grid-cols-4">
+        {[
+          ['Balance', a?.balance], ['Equity', a?.equity], ['Unrealised P&L', a?.unrealisedPnl], ['Open positions', a ? String(a.openPositions) : null],
+        ].map(([label, v]) => (
+          <div key={label} className="card p-4">
+            <p className="text-xs text-slate-400">{label}{label !== 'Open positions' ? ' (USD)' : ''}</p>
+            <p className={`font-mono text-lg ${label === 'Unrealised P&L' ? pnlClass(v ?? null) : 'text-white'}`}>{v ?? (a?.priceStale ? 'price stale' : '—')}</p>
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
+        <div className="space-y-4">
+          <OrderTicket key={prefill?.analysisId ?? 'manual'} prefill={prefill} />
+          <RiskPanel />
+        </div>
+        <div className="min-w-0 space-y-4">
+          <section className="card"><h2 className="px-4 pt-3 font-medium text-white">Open positions</h2><PositionsTable rows={open.data ?? []} open /></section>
+          <section className="card"><h2 className="px-4 pt-3 font-medium text-white">Closed positions</h2><PositionsTable rows={closed.data ?? []} open={false} /></section>
+          <section className="card">
+            <h2 className="px-4 pt-3 font-medium text-white">Order log</h2>
+            <ul className="divide-y divide-edge text-sm">
+              {(orders.data ?? []).slice(0, 20).map((o) => (
+                <li key={o.id} className="flex flex-wrap gap-3 px-4 py-2">
+                  <span className="text-slate-500">{new Date(o.createdAt).toLocaleTimeString()}</span>
+                  <span className="text-white">{o.side} {o.volume} {o.symbol}</span>
+                  {o.status === 'FILLED'
+                    ? <span className="text-emerald-300">filled @ {o.fillPrice}</span>
+                    : <span className="text-rose-300" title={o.rejectDetail ?? ''}>rejected · {o.rejectCode}</span>}
+                  {o.source === 'ANALYSIS' && <span className="text-xs text-sky-300">from analysis</span>}
+                </li>
+              ))}
+              {orders.data?.length === 0 && <li className="px-4 py-3 text-slate-500">No orders yet.</li>}
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@theme {
+  --color-surface: #08080c;
+  --color-panel: #121219;
+  --color-edge: #26262f;
+  /* violet brand accent: 5.7:1 on surface, so it is safe for links and focus rings */
+  --color-accent: #8b74ff;
+  --color-up: #16a34a;
+  --color-down: #dc2626;
+}
+
+html, body, #root { height: 100%; }
+body { @apply bg-surface text-slate-200 antialiased; font-family: Inter, system-ui, sans-serif; }
+
+@utility input { @apply w-full rounded-lg border border-edge bg-panel px-3 py-2.5 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40; }
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50; }
+@utility btn-primary { @apply btn bg-white text-black hover:bg-slate-200; }
+@utility btn-ghost { @apply btn border border-edge hover:bg-edge; }
+@utility card { @apply rounded-xl border border-edge bg-panel p-4; }
+@utility label { @apply mb-1.5 block text-sm font-medium text-slate-300; }

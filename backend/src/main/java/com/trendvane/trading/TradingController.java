@@ -1,0 +1,104 @@
+package com.trendvane.trading;
+
+import com.trendvane.shared.ApiException;
+import com.trendvane.shared.CurrentUser;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/trading")
+class TradingController {
+
+    record PlaceOrder(@NotBlank String symbol, @NotBlank String side, @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal volume,
+                      @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal stopLoss,
+                      @DecimalMin(value = "0", inclusive = false) BigDecimal takeProfit, UUID analysisId) {
+    }
+
+    record KillSwitch(@NotNull Boolean enabled, Boolean closePositions) {
+    }
+
+    /** Editable limits; the kill switch has its own endpoint. */
+    record RiskLimits(@NotNull @DecimalMin("0.01") @DecimalMax("5") BigDecimal maxRiskPctPerTrade,
+                      @NotNull @DecimalMin("0.01") @DecimalMax("50") BigDecimal maxLot,
+                      @NotNull @Min(1) @Max(50) Integer maxOpenPositions,
+                      @NotNull @DecimalMin("1") @DecimalMax("100") BigDecimal maxExposurePctPerInstrument,
+                      @NotNull @DecimalMin("0.5") @DecimalMax("50") BigDecimal maxDailyLossPct) {
+    }
+
+    private final TradingService trading;
+
+    TradingController(TradingService trading) {
+        this.trading = trading;
+    }
+
+    @GetMapping("/account")
+    TradingService.AccountDto account() {
+        return trading.account(CurrentUser.id());
+    }
+
+    /** Market order on the simulated account. Rejections are stored and answered with 422 and a stable code. */
+    @PostMapping("/orders")
+    ResponseEntity<TradingService.OrderDto> place(@RequestHeader("Idempotency-Key") String key, @Valid @RequestBody PlaceOrder req) {
+        if (key.isBlank() || key.length() > 100) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Idempotency-Key must be 1-100 characters.");
+        }
+        TradingService.OrderDto o = trading.placeOrder(CurrentUser.id(), key, new TradingService.OrderRequest(
+            req.symbol(), req.side(), req.volume(), req.stopLoss(), req.takeProfit(), req.analysisId()));
+        if (o.status().equals("RISK_REJECTED")) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, o.rejectCode(), o.rejectDetail(),
+                Map.of("orderId", o.id(), "mode", TradingService.MODE));
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(o);
+    }
+
+    @GetMapping("/orders")
+    List<TradingService.OrderDto> orders() {
+        return trading.orders(CurrentUser.id());
+    }
+
+    @GetMapping("/positions")
+    List<TradingService.PositionDto> positions(@RequestParam(defaultValue = "OPEN") String status) {
+        return trading.positions(CurrentUser.id(), status);
+    }
+
+    @PostMapping("/positions/{id}/close")
+    TradingService.PositionDto close(@PathVariable UUID id) {
+        return trading.closePosition(CurrentUser.id(), id);
+    }
+
+    @GetMapping("/risk-profile")
+    RiskProfile riskProfile() {
+        return trading.riskProfile(CurrentUser.id());
+    }
+
+    @PutMapping("/risk-profile")
+    RiskProfile updateRiskProfile(@Valid @RequestBody RiskLimits l) {
+        return trading.updateRiskProfile(CurrentUser.id(), new RiskProfile(l.maxRiskPctPerTrade(), l.maxLot(),
+            l.maxOpenPositions(), l.maxExposurePctPerInstrument(), l.maxDailyLossPct(), false));
+    }
+
+    @PostMapping("/kill-switch")
+    TradingService.KillSwitchResult killSwitch(@Valid @RequestBody KillSwitch req) {
+        return trading.killSwitch(CurrentUser.id(), req.enabled(), Boolean.TRUE.equals(req.closePositions()));
+    }
+}

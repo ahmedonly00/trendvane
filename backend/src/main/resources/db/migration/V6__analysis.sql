@@ -1,0 +1,28 @@
+CREATE TABLE analyses (
+    id                    uuid PRIMARY KEY,
+    user_id               uuid NOT NULL REFERENCES users (id),
+    symbol                text NOT NULL REFERENCES instruments (symbol),
+    timeframe             text NOT NULL,
+    htf_timeframe         text NOT NULL,
+    status                text NOT NULL CHECK (status IN ('SETUP', 'NO_TRADE')),
+    direction             text CHECK (direction IN ('BUY', 'SELL')),
+    entry                 numeric(20, 10),
+    stop_loss             numeric(20, 10),
+    take_profit_1         numeric(20, 10),
+    take_profit_2         numeric(20, 10),
+    risk_reward           numeric(10, 2),
+    confluence_score      int,
+    facts                 jsonb NOT NULL,
+    interpretation        jsonb NOT NULL,
+    interpretation_source text NOT NULL CHECK (interpretation_source IN ('LLM', 'TEMPLATE')),
+    llm_model             text,
+    llm_input_tokens      int,
+    llm_output_tokens     int,
+    engine_version        text NOT NULL,
+    prompt_version        text NOT NULL,
+    data_source           text NOT NULL,
+    data_as_of            timestamptz,
+    created_at            timestamptz NOT NULL DEFAULT now(),
+    CHECK ((status = 'SETUP') = (direction IS NOT NULL AND entry IS NOT NULL AND stop_loss IS NOT NULL))
+);
+CREATE INDEX analyses_user_created ON analyses (user_id, created_at DESC);

@@ -1,0 +1,16 @@
+# secrets
+.env
+*.local
+# node / frontend
+node_modules/
+frontend/dist/
+# editors / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# browser checks
+e2e/node_modules/
+e2e/screenshots/

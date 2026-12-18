@@ -1,0 +1,57 @@
+name: trendvane
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: trendvane
+      POSTGRES_USER: trendvane
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trendvane_dev_password}
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trendvane -d trendvane"]
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["8025:8025", "1025:1025"]   # 8025 = web inbox for dev emails
+  backend:
+    build: ./backend
+    profiles: ["app"]
+    ports: ["8081:8080"]   # direct API access for local dev (vite proxies /api here)
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/trendvane
+      DB_USER: trendvane
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-trendvane_dev_password}
+      REDIS_HOST: redis
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
+      CORS_ORIGINS: ${APP_BASE_URL:-http://localhost:8080}
+      OANDA_API_TOKEN: ${OANDA_API_TOKEN:-}
+      OANDA_API_URL: ${OANDA_API_URL:-https://api-fxpractice.oanda.com}
+      TWELVEDATA_API_KEY: ${TWELVEDATA_API_KEY:-}
+      BINANCE_API_URL: ${BINANCE_API_URL:-https://data-api.binance.vision}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+  frontend:
+    build: ./frontend
+    profiles: ["app"]
+    depends_on: [backend]
+    ports: ["8080:80"]
+volumes:
+  pgdata:

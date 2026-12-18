@@ -1,0 +1,35 @@
+# Demo script (about 10 minutes)
+
+**Before the demo**
+- `docker compose --profile app up -d --build`. Check http://localhost:8081/actuator/health says UP.
+- `.env` has `TWELVEDATA_API_KEY` and `ANTHROPIC_API_KEY`. Without the Anthropic key, step 4 shows "AI unavailable · generated summary" instead.
+- Optional: run `cd e2e && npm test` an hour or more before. It uses the same rate budget as the demo (step 3 note).
+- Open the app in a fresh browser window at http://localhost:8080.
+
+**The message:** numbers come from code; the AI only explains them. Trading is simulated, and the risk checks cannot be skipped.
+
+| # | Do | Point out |
+|---|---|---|
+| 1 | **Register** a new account. | You land on the dashboard. The paper account starts at 10,000.00, labelled SIMULATED. |
+| 2 | **Markets → BTCUSD.** Switch timeframes; tick MACD and BB. Press **☆ Watch**. | The badge shows LIVE · BINANCE and the data time. Indicators are computed by the server from the bars shown. |
+| 3 | **Markets → EURUSD**, then **NAS100**. | EURUSD: LIVE · TWELVEDATA and an amber "simulated spread" (the free plan gives a last price only). NAS100: "No market data". The app shows nothing rather than an estimate. **Pace it:** the free Twelve Data plan allows 8 requests a minute, so leave about a minute between forex/gold instruments. |
+| 4 | Back on **BTCUSD H1**, press **Analyse H1**. | Left card, "Computed": the setup or No trade with reasons, the data source and the engine version. Right card, "AI explanation · claude-haiku-5-5": the wording. Every number in it is checked against the computed facts; an explanation with an invented number is retried once, then replaced by the template. Also note the disclaimer. |
+| 5 | **Analyses** page; open one. | History is per user, and an analysis is stored exactly as shown. |
+| 6 | If step 4 gave a setup: **Paper trade this setup**. Otherwise **Trading**, BUY 0.01 BTCUSD with a stop about 1% below the price. | The ticket is prefilled from the analysis, and the same risk checks apply. Try a stop on the wrong side first: it is rejected with a reason. |
+| 7 | Watch the open position for a few seconds, then **Close**. | Marked every 5 s. P&L includes the spread. The closed trade moves to history and the balance updates. |
+| 8 | Set **Max lots per order** to 0.01 in Risk controls, **Save limits**, then try 0.05. | Rejected by the deterministic risk engine. The AI has no way around it. |
+| 9 | **Stop everything** (kill switch). Try an order. Turn it off. | Orders are refused while it is on; open positions are closed if they have a fresh price. |
+| 10 | Narrow the browser to phone width. | Layout works on mobile; the positions table scrolls sideways. |
+
+**Optional: admin halt.** Needs your email in `ADMIN_EMAILS` and a restart. With your access token:
+```bash
+curl -X PUT localhost:8081/api/v1/admin/trading-halt -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"halted":true}'
+```
+All users' orders are then refused until it is set back to `false`. There is no admin screen yet.
+
+**Likely questions**
+- *Is this real money?* No. Paper account only; no broker is connected.
+- *Where do prices come from?* Binance (crypto) and Twelve Data (forex, gold), with the source and time on every chart.
+- *Can the AI make up a price?* The code computes every number, and a check rejects any explanation that contains a number not in those facts.
+- *Why "No trade" so often?* The rules require trend agreement across timeframes, a key level, RSI in zone and reward:risk ≥ 1.5. Weak evidence means no setup.
+- Limits: see [known-limitations.md](known-limitations.md).

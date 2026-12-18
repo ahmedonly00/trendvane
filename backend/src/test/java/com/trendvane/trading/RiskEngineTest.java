@@ -1,0 +1,95 @@
+package com.trendvane.trading;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.trendvane.instrument.Instrument;
+import com.trendvane.marketdata.Quote;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.function.UnaryOperator;
+import org.junit.jupiter.api.Test;
+
+/** One case per rejection code, with boundary values. BTC: contract 1, min lot 0.01, max lot 10. */
+class RiskEngineTest {
+
+    static final Instrument BTC = new Instrument("BTCUSD", "CRYPTO", "Bitcoin", new BigDecimal("0.01"), 2, BigDecimal.ONE,
+        new BigDecimal("0.01"), new BigDecimal("0.01"), new BigDecimal("10"), "USD", "BINANCE", "BTCUSDT", true);
+    static final RiskProfile DEFAULTS = new RiskProfile(new BigDecimal("1.0"), new BigDecimal("5"), 5, new BigDecimal("10"),
+        new BigDecimal("5"), false);
+    static final Instant NOW = Instant.now();
+    // ask 100.10, ATR 2 -> min stop distance 0.2; equity 10,000 -> max risk 100 USD, max BTC notional 2,000 USD
+    static final RiskEngine.Context OK = new RiskEngine.Context(false, false, "ACTIVE", BTC,
+        new Quote("BTCUSD", new BigDecimal("100.00"), new BigDecimal("100.10"), NOW, "BINANCE"), 2.0, BigDecimal.ONE,
+        new BigDecimal("10000"), DEFAULTS, 0, BigDecimal.ZERO, BigDecimal.ZERO, false, NOW);
+
+    static RiskEngine.Intent buy(String vol, String sl, String tp) {
+        return new RiskEngine.Intent("BUY", new BigDecimal(vol), new BigDecimal(sl), tp == null ? null : new BigDecimal(tp));
+    }
+
+    static String code(RiskEngine.Intent in, UnaryOperator<RiskEngine.Context> change) {
+        return RiskEngine.evaluate(in, change.apply(OK)).code();
+    }
+
+    static RiskEngine.Context with(RiskEngine.Context c, boolean halted, boolean kill, String status, Quote q, Double atr,
+                                   BigDecimal conv, int open, BigDecimal existing, BigDecimal today, boolean dup) {
+        return new RiskEngine.Context(halted, kill, status, c.inst(), q, atr, conv, c.equity(), c.profile(), open, existing, today, dup, c.now());
+    }
+
+    final RiskEngine.Intent good = buy("1", "99.00", "103.00");
+
+    @Test
+    void quoteAgeLimitFollowsTheFeedResolution() {
+        Instrument eur = new Instrument("EURUSD", "FX", "Euro", new BigDecimal("0.0001"), 5, new BigDecimal("100000"),
+            new BigDecimal("0.01"), new BigDecimal("0.01"), new BigDecimal("50"), "USD", "TWELVEDATA", "EUR/USD", true);
+        Instrument eurOanda = new Instrument("EURUSD", "FX", "Euro", eur.pipSize(), 5, eur.contractSize(),
+            eur.minLot(), eur.lotStep(), eur.maxLot(), "USD", "OANDA", "EUR_USD", true);
+        assertThat(RiskEngine.maxQuoteAge(BTC)).hasSeconds(10);
+        assertThat(RiskEngine.maxQuoteAge(eur)).hasSeconds(90);
+        assertThat(RiskEngine.maxQuoteAge(eurOanda)).hasSeconds(30);
+    }
+
+    @Test
+    void validOrderPasses() {
+        RiskEngine.Decision d = RiskEngine.evaluate(good, OK);
+        assertThat(d.approved()).isTrue();
+        assertThat(d.snapshot()).containsEntry("entry", "100.10").containsEntry("riskUsd", "1.10");
+    }
+
+    @Test
+    void eachCheckHasItsOwnCode() {
+        Quote q = OK.quote();
+        assertThat(code(good, c -> with(c, true, false, "ACTIVE", q, 2.0, BigDecimal.ONE, 0, BigDecimal.ZERO, BigDecimal.ZERO, false))).isEqualTo("RISK_TRADING_HALTED");
+        assertThat(code(good, c -> with(c, false, true, "ACTIVE", q, 2.0, BigDecimal.ONE, 0, BigDecimal.ZERO, BigDecimal.ZERO, false))).isEqualTo("RISK_KILL_SWITCH");
+        assertThat(code(good, c -> with(c, false, false, "FROZEN", q, 2.0, BigDecimal.ONE, 0, BigDecimal.ZERO, BigDecimal.ZERO, false))).isEqualTo("RISK_ACCOUNT_INVALID");
+        Quote old = new Quote("BTCUSD", q.bid(), q.ask(), NOW.minusSeconds(11), "BINANCE");
+        assertThat(code(good, c -> with(c, false, false, "ACTIVE", old, 2.0, BigDecimal.ONE, 0, BigDecimal.ZERO, BigDecimal.ZERO, false))).isEqualTo("RISK_STALE_PRICE");
+        assertThat(code(good, c -> with(c, false, false, "ACTIVE", null, 2.0, BigDecimal.ONE, 0, BigDecimal.ZERO, BigDecimal.ZERO, false))).isEqualTo("RISK_STALE_PRICE");
+        assertThat(code(good, c -> with(c, false, false, "ACTIVE", q, 2.0, null, 0, BigDecimal.ZERO, BigDecimal.ZERO, false))).as("missing conversion").isEqualTo("RISK_STALE_PRICE");
+        assertThat(code(good, c -> with(c, false, false, "ACTIVE", q, 2.0, BigDecimal.ONE, 5, BigDecimal.ZERO, BigDecimal.ZERO, false))).isEqualTo("RISK_MAX_POSITIONS");
+        assertThat(code(good, c -> with(c, false, false, "ACTIVE", q, 2.0, BigDecimal.ONE, 0, new BigDecimal("1900"), BigDecimal.ZERO, false))).isEqualTo("RISK_MAX_EXPOSURE");
+        assertThat(code(good, c -> with(c, false, false, "ACTIVE", q, 2.0, BigDecimal.ONE, 0, BigDecimal.ZERO, new BigDecimal("-500"), false))).isEqualTo("RISK_DAILY_LOSS_LIMIT");
+        assertThat(code(good, c -> with(c, false, false, "ACTIVE", q, 2.0, BigDecimal.ONE, 0, BigDecimal.ZERO, new BigDecimal("-499.99"), false))).isNull();
+        assertThat(code(good, c -> with(c, false, false, "ACTIVE", q, 2.0, BigDecimal.ONE, 0, BigDecimal.ZERO, BigDecimal.ZERO, true))).isEqualTo("RISK_DUPLICATE_SUSPECTED");
+    }
+
+    @Test
+    void stopTargetAndVolumeBoundaries() {
+        assertThat(code(buy("1", "100.20", null), c -> c)).isEqualTo("RISK_INVALID_STOP"); // above entry
+        assertThat(code(buy("1", "99.91", null), c -> c)).as("0.19 < 0.1 x ATR").isEqualTo("RISK_INVALID_STOP");
+        assertThat(code(buy("1", "99.90", null), c -> c)).as("exactly 0.1 x ATR").isNull();
+        assertThat(code(buy("1", "99.00", "100.00"), c -> c)).isEqualTo("RISK_INVALID_TARGET");
+        assertThat(code(buy("0.009", "99.00", null), c -> c)).isEqualTo("RISK_VOLUME_LIMIT");
+        assertThat(code(buy("0.015", "99.00", null), c -> c)).as("off lot step").isEqualTo("RISK_VOLUME_LIMIT");
+        assertThat(code(buy("5.01", "99.00", null), c -> c)).as("above profile max lot").isEqualTo("RISK_VOLUME_LIMIT");
+    }
+
+    @Test
+    void riskAndExposureLimitsAreExactAtTheBoundary() {
+        // risk = (100.10 - SL) x vol; 1% of 10,000 = 100 USD
+        assertThat(code(buy("5", "80.10", null), c -> c)).as("risk 100.00 is allowed").isNotEqualTo("RISK_MAX_RISK_EXCEEDED");
+        assertThat(code(buy("5", "80.09", null), c -> c)).isEqualTo("RISK_MAX_RISK_EXCEEDED");
+        // notional 100.10 x 19.98 > 2000; with 1 lot existing 1899.90 + 100.10 = 2000.00 passes
+        assertThat(code(good, c -> with(c, false, false, "ACTIVE", c.quote(), 2.0, BigDecimal.ONE, 0, new BigDecimal("1899.90"), BigDecimal.ZERO, false))).isNull();
+        assertThat(code(good, c -> with(c, false, false, "ACTIVE", c.quote(), 2.0, BigDecimal.ONE, 0, new BigDecimal("1899.91"), BigDecimal.ZERO, false))).isEqualTo("RISK_MAX_EXPOSURE");
+    }
+}

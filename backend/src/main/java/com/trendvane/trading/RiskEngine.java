@@ -1,0 +1,123 @@
+package com.trendvane.trading;
+
+import com.trendvane.instrument.Instrument;
+import com.trendvane.marketdata.Quote;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Deterministic pre-trade checks, in order; the first failure wins. Nothing (including AI output) bypasses this.
+ * See docs/architecture/trading-engine-design.md §4.
+ */
+final class RiskEngine {
+
+    record Intent(String side, BigDecimal volume, BigDecimal stopLoss, BigDecimal takeProfit) {
+        boolean buy() {
+            return side.equals("BUY");
+        }
+    }
+
+    /** Everything the checks need, loaded under the account lock. Nullable fields mean "could not be loaded". */
+    record Context(boolean halted, boolean killSwitch, String accountStatus, Instrument inst, Quote quote, Double atrH1,
+                   BigDecimal quoteToUsd, BigDecimal equity, RiskProfile profile, int openPositions,
+                   BigDecimal existingNotionalUsd, BigDecimal todayPnlUsd, boolean recentDuplicate, Instant now) {
+    }
+
+    record Decision(String code, String detail, Map<String, Object> snapshot) {
+        boolean approved() {
+            return code == null;
+        }
+    }
+
+    static Duration maxQuoteAge(Instrument inst) {
+        if (inst.assetClass().equals("CRYPTO")) return Duration.ofSeconds(10);
+        // Twelve Data stamps prices to the minute and quotes are cached 20 s: a current price can carry an 80 s old time.
+        return inst.provider().equals("TWELVEDATA") ? Duration.ofSeconds(90) : Duration.ofSeconds(30);
+    }
+
+    static BigDecimal leverageCap(Instrument inst) {
+        return switch (inst.assetClass()) {
+            case "FX" -> BigDecimal.valueOf(30);
+            case "CRYPTO" -> BigDecimal.valueOf(2);
+            default -> BigDecimal.valueOf(20);
+        };
+    }
+
+    private RiskEngine() {
+    }
+
+    static Decision evaluate(Intent in, Context c) {
+        Map<String, Object> snap = new LinkedHashMap<>();
+        snap.put("equity", c.equity() == null ? null : c.equity().toPlainString());
+        snap.put("openPositions", c.openPositions());
+        if (c.halted()) return reject("RISK_TRADING_HALTED", "Trading is halted platform-wide.", snap);
+        if (c.killSwitch()) return reject("RISK_KILL_SWITCH", "Your kill switch is on. Turn it off to trade.", snap);
+        if (!"ACTIVE".equals(c.accountStatus())) return reject("RISK_ACCOUNT_INVALID", "Account is not active.", snap);
+        Quote q = c.quote();
+        if (q == null || !q.isFresh(maxQuoteAge(c.inst()), c.now()) || c.quoteToUsd() == null || c.equity() == null) {
+            return reject("RISK_STALE_PRICE", "No fresh price (or currency conversion) available; order not filled.", snap);
+        }
+        BigDecimal entry = in.buy() ? q.ask() : q.bid();
+        snap.put("bid", q.bid().toPlainString());
+        snap.put("ask", q.ask().toPlainString());
+        snap.put("quoteAsOf", q.asOf().toString());
+        snap.put("spreadSimulated", q.spreadSimulated());
+        if (c.atrH1() == null || c.atrH1().isNaN()) return reject("RISK_STALE_PRICE", "Volatility (ATR H1) unavailable.", snap);
+        BigDecimal minStop = BigDecimal.valueOf(0.1 * c.atrH1());
+        BigDecimal stopDist = in.buy() ? entry.subtract(in.stopLoss()) : in.stopLoss().subtract(entry);
+        snap.put("atrH1", BigDecimal.valueOf(c.atrH1()).setScale(c.inst().pricePrecision(), RoundingMode.HALF_EVEN).toPlainString());
+        if (stopDist.signum() <= 0) return reject("RISK_INVALID_STOP", "Stop loss must be on the losing side of the entry price " + entry.toPlainString() + ".", snap);
+        if (stopDist.compareTo(minStop) < 0) return reject("RISK_INVALID_STOP", "Stop loss is closer than 0.1 x ATR(14, H1) to entry.", snap);
+        if (in.takeProfit() != null) {
+            BigDecimal tpDist = in.buy() ? in.takeProfit().subtract(entry) : entry.subtract(in.takeProfit());
+            if (tpDist.signum() <= 0) return reject("RISK_INVALID_TARGET", "Take profit must be on the winning side of the entry price " + entry.toPlainString() + ".", snap);
+        }
+        Instrument inst = c.inst();
+        BigDecimal maxLot = inst.maxLot().min(c.profile().maxLot());
+        if (in.volume().compareTo(inst.minLot()) < 0 || in.volume().compareTo(maxLot) > 0
+            || in.volume().remainder(inst.lotStep()).signum() != 0) {
+            return reject("RISK_VOLUME_LIMIT", "Volume must be between %s and %s in steps of %s."
+                .formatted(inst.minLot().stripTrailingZeros().toPlainString(), maxLot.stripTrailingZeros().toPlainString(),
+                    inst.lotStep().stripTrailingZeros().toPlainString()), snap);
+        }
+        BigDecimal units = in.volume().multiply(inst.contractSize());
+        BigDecimal riskUsd = stopDist.multiply(units).multiply(c.quoteToUsd()).setScale(2, RoundingMode.HALF_EVEN);
+        BigDecimal maxRiskUsd = c.equity().multiply(c.profile().maxRiskPctPerTrade()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
+        snap.put("riskUsd", riskUsd.toPlainString());
+        snap.put("maxRiskUsd", maxRiskUsd.toPlainString());
+        if (riskUsd.compareTo(maxRiskUsd) > 0) {
+            return reject("RISK_MAX_RISK_EXCEEDED", "Risk %s USD exceeds the per-trade limit of %s USD.".formatted(riskUsd, maxRiskUsd), snap);
+        }
+        if (c.openPositions() >= c.profile().maxOpenPositions()) {
+            return reject("RISK_MAX_POSITIONS", "Already at the maximum of " + c.profile().maxOpenPositions() + " open positions.", snap);
+        }
+        BigDecimal notional = entry.multiply(units).multiply(c.quoteToUsd()).setScale(2, RoundingMode.HALF_EVEN);
+        BigDecimal maxNotional = c.equity().multiply(c.profile().maxExposurePctPerInstrument()).movePointLeft(2)
+            .multiply(leverageCap(inst)).setScale(2, RoundingMode.HALF_EVEN);
+        BigDecimal totalNotional = notional.add(c.existingNotionalUsd());
+        snap.put("notionalUsd", notional.toPlainString());
+        snap.put("maxNotionalUsd", maxNotional.toPlainString());
+        if (totalNotional.compareTo(maxNotional) > 0) {
+            return reject("RISK_MAX_EXPOSURE", "Exposure to %s would be %s USD, above the limit of %s USD."
+                .formatted(inst.symbol(), totalNotional, maxNotional), snap);
+        }
+        BigDecimal maxDailyLoss = c.equity().multiply(c.profile().maxDailyLossPct()).movePointLeft(2);
+        snap.put("todayPnlUsd", c.todayPnlUsd().toPlainString());
+        if (c.todayPnlUsd().negate().compareTo(maxDailyLoss) >= 0) {
+            return reject("RISK_DAILY_LOSS_LIMIT", "Today's loss has reached the daily limit.", snap);
+        }
+        if (c.recentDuplicate()) {
+            return reject("RISK_DUPLICATE_SUSPECTED", "An identical order was placed seconds ago. Use the same Idempotency-Key to retry.", snap);
+        }
+        snap.put("entry", entry.toPlainString());
+        return new Decision(null, null, snap);
+    }
+
+    private static Decision reject(String code, String detail, Map<String, Object> snap) {
+        return new Decision(code, detail, snap);
+    }
+}

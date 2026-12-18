@@ -1,0 +1,40 @@
+# Known limitations (MVP, 18 Dec 2026)
+
+This is an internal demo. Use these points to set expectations; the decision log in `implementation/technical-decisions.md` explains each one.
+
+## Not built (in MVP scope, not delivered)
+| Item | Status |
+|---|---|
+| Paper account reset | Not built. Workaround: register a new account. |
+| Position-size calculator | Not built. The risk engine still enforces max risk %, max lot and exposure on every order. |
+| Admin screen (user list, provider health, halt button) | API only: `PUT /api/v1/admin/trading-halt`, `POST /api/v1/admin/reconcile`, `GET /api/v1/market/status`. |
+| Strategy builder and backtester (Phase 4, MVP-stretch) | Not started. |
+
+## Market data
+- **Indices (US30, NAS100, SPX500)** show "No market data". They need a paid Twelve Data plan (SPX: Pro, NDX: Grow) or a broker feed.
+- **Forex and gold spreads are simulated**: the free plan gives a last price only, so bid/ask = price ± a fixed spread (FX 1 pip, gold 0.30). This is labelled on screen.
+- **Rate limits**: Twelve Data free plan, 8 requests/minute and 800/day, shared by all users. Over the limit the app shows stale or unavailable data; it never estimates. Open forex or gold paper positions use part of the daily budget all day.
+- **Timestamps**: Twelve Data prices are stamped to the minute, so their staleness limit is 90 s (crypto 10 s).
+- Polling every few seconds, no WebSocket streaming. No M1 or W1 candles. Data checks cover stale bars and quotes, not gaps.
+- Binance public data is geo-restricted in some regions.
+- **Licence**: free-plan data is for personal or internal use. A public launch needs a display licence.
+
+## Analysis
+- The rule score is **uncalibrated**: a rule count, not a probability. Calibrating it needs a backtester.
+- Daily (D1) analyses use D1 as their own higher timeframe (no weekly data).
+- Explanations come from `claude-haiku-5-5`. Without `ANTHROPIC_API_KEY`, or if a reply fails the number check twice, a labelled template is used.
+- Each user can run 20 analyses per hour. There is no global token budget or cost dashboard.
+- No support/resistance zones such as order blocks or fair-value gaps, no follow-up chat, no alerts.
+
+## Paper trading
+- Fills at the bid or ask with **no slippage or commission**.
+- Stops and targets fill exactly at their level; a price gap through a stop is not modelled.
+- Market orders only (no limit or stop orders).
+- The daily loss limit resets at midnight in the user's timezone.
+- **No live trading and no broker connection** (MT5 via MetaApi is planned for later, demo account first).
+
+## Accounts and operations
+- Email and password only: no Google/Apple sign-in, 2FA, session list or billing.
+- Password-reset emails go to Mailpit in dev; a real mail server must be configured for anything else.
+- Single-machine Docker Compose; no deployment, backups or monitoring set up.
+- Backend dependency vulnerability scanning is not set up; the frontend's `npm audit` showed 0 known vulnerabilities on 18 Dec 2026.

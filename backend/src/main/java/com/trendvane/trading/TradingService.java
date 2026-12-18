@@ -1,0 +1,483 @@
+package com.trendvane.trading;
+
+import com.trendvane.audit.AuditService;
+import com.trendvane.instrument.Instrument;
+import com.trendvane.instrument.InstrumentService;
+import com.trendvane.marketdata.MarketDataService;
+import com.trendvane.marketdata.Quote;
+import com.trendvane.marketdata.Timeframe;
+import com.trendvane.shared.ApiException;
+import com.trendvane.technical.Indicators;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
+
+/** Simulated (paper) execution only. There is deliberately no broker or live code path. */
+@Service
+public class TradingService {
+
+    public static final String MODE = "SIMULATED";
+    static final BigDecimal STARTING_BALANCE = new BigDecimal("10000.00");
+    private static final Logger log = LoggerFactory.getLogger(TradingService.class);
+
+    public record OrderRequest(String symbol, String side, BigDecimal volume, BigDecimal stopLoss, BigDecimal takeProfit,
+                               UUID analysisId) {
+    }
+
+    public record OrderDto(UUID id, String symbol, String side, String volume, String stopLoss, String takeProfit,
+                           String status, String rejectCode, String rejectDetail, String fillPrice, UUID positionId,
+                           String source, UUID analysisId, Instant createdAt, String mode) {
+    }
+
+    public record PositionDto(UUID id, String symbol, String side, String volume, String entryPrice, String stopLoss,
+                              String takeProfit, String status, String currentPrice, String unrealisedPnl, boolean priceStale,
+                              String closePrice, String closeReason, String realisedPnl, Instant openedAt, Instant closedAt) {
+    }
+
+    public record AccountDto(UUID id, String currency, String startingBalance, String balance, String equity,
+                             String unrealisedPnl, int openPositions, boolean priceStale, String status, boolean killSwitch,
+                             boolean tradingHalted, String mode) {
+    }
+
+    record OpenPos(UUID id, UUID accountId, String symbol, String side, BigDecimal volume, BigDecimal entry,
+                   BigDecimal stopLoss, BigDecimal takeProfit) {
+        boolean buy() {
+            return side.equals("BUY");
+        }
+    }
+
+    private final JdbcTemplate jdbc;
+    private final MarketDataService market;
+    private final InstrumentService instruments;
+    private final AuditService audit;
+    private final ObjectMapper json;
+    private final TransactionTemplate tx;
+
+    TradingService(JdbcTemplate jdbc, MarketDataService market, InstrumentService instruments, AuditService audit,
+                   ObjectMapper json, TransactionTemplate tx) {
+        this.jdbc = jdbc;
+        this.market = market;
+        this.instruments = instruments;
+        this.audit = audit;
+        this.json = json;
+        this.tx = tx;
+    }
+
+    // ------------------------------------------------------------------ account
+
+    @Transactional
+    public UUID ensureAccount(UUID userId) {
+        jdbc.update("INSERT INTO risk_profiles (user_id) VALUES (?) ON CONFLICT DO NOTHING", userId);
+        UUID id = UUID.randomUUID();
+        int created = jdbc.update("""
+            INSERT INTO paper_accounts (id, user_id, starting_balance, balance, status) VALUES (?,?,?,?, 'ACTIVE')
+            ON CONFLICT (user_id) WHERE status <> 'CLOSED' DO NOTHING""", id, userId, STARTING_BALANCE, STARTING_BALANCE);
+        if (created == 1) {
+            jdbc.update("INSERT INTO ledger_entries (account_id, type, amount) VALUES (?, 'DEPOSIT', ?)", id, STARTING_BALANCE);
+            audit.record(userId, "PAPER_ACCOUNT_CREATED", "paper_account", id, Map.of("balance", STARTING_BALANCE));
+            return id;
+        }
+        return jdbc.queryForObject("SELECT id FROM paper_accounts WHERE user_id = ? AND status <> 'CLOSED'", UUID.class, userId);
+    }
+
+    @Transactional
+    public AccountDto account(UUID userId) {
+        UUID id = ensureAccount(userId);
+        Map<String, Object> a = jdbc.queryForMap("SELECT * FROM paper_accounts WHERE id = ?", id);
+        BigDecimal balance = (BigDecimal) a.get("balance");
+        List<OpenPos> open = openPositions(id);
+        Optional<BigDecimal> unrealised = unrealised(open);
+        RiskProfile p = riskProfile(userId);
+        return new AccountDto(id, (String) a.get("currency"), money((BigDecimal) a.get("starting_balance")), money(balance),
+            unrealised.map(u -> money(balance.add(u))).orElse(null), unrealised.map(TradingService::money).orElse(null),
+            open.size(), unrealised.isEmpty(), (String) a.get("status"), p.killSwitch(), halted(), MODE);
+    }
+
+    // ------------------------------------------------------------------ orders
+
+    @Transactional
+    public OrderDto placeOrder(UUID userId, String idempotencyKey, OrderRequest req) {
+        Instrument inst = instruments.require(req.symbol());
+        String side = req.side() == null ? "" : req.side().toUpperCase();
+        if (!side.equals("BUY") && !side.equals("SELL")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "side must be BUY or SELL");
+        }
+        if (req.analysisId() != null && jdbc.queryForObject("SELECT count(*) FROM analyses WHERE id = ? AND user_id = ?",
+            Integer.class, req.analysisId(), userId) == 0) {
+            throw ApiException.notFound("Analysis");
+        }
+        String hash = requestHash(inst.symbol(), side, req);
+        Optional<OrderDto> prior = byKey(userId, idempotencyKey, hash);
+        if (prior.isPresent()) return prior.get();
+
+        UUID accountId = ensureAccount(userId);
+        // Serialise all order decisions per account so limits hold under concurrency.
+        String status = jdbc.queryForObject("SELECT status FROM paper_accounts WHERE id = ? FOR UPDATE", String.class, accountId);
+        prior = byKey(userId, idempotencyKey, hash); // a concurrent request with the same key may have committed meanwhile
+        if (prior.isPresent()) return prior.get();
+
+        RiskEngine.Intent intent = new RiskEngine.Intent(side, req.volume(), req.stopLoss(), req.takeProfit());
+        RiskEngine.Decision d = RiskEngine.evaluate(intent, context(userId, accountId, status, inst, req, side, idempotencyKey));
+
+        UUID orderId = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO orders (id, account_id, user_id, idempotency_key, request_hash, source, analysis_id, symbol, side, type,
+              volume, stop_loss, take_profit, status, reject_code, reject_detail, risk_snapshot)
+            VALUES (?,?,?,?,?,?,?,?,?, 'MARKET', ?,?,?,?,?,?, ?::jsonb)""",
+            orderId, accountId, userId, idempotencyKey, hash, req.analysisId() == null ? "MANUAL" : "ANALYSIS", req.analysisId(),
+            inst.symbol(), side, req.volume(), req.stopLoss(), req.takeProfit(), d.approved() ? "FILLED" : "RISK_REJECTED",
+            d.code(), d.detail(), json.writeValueAsString(d.snapshot()));
+        if (!d.approved()) {
+            audit.record(userId, "ORDER_REJECTED", "order", orderId, Map.of("code", d.code(), "symbol", inst.symbol()));
+            return byKey(userId, idempotencyKey, hash).orElseThrow();
+        }
+        BigDecimal price = new BigDecimal((String) d.snapshot().get("entry"));
+        BigDecimal spread = new BigDecimal((String) d.snapshot().get("ask")).subtract(new BigDecimal((String) d.snapshot().get("bid")));
+        jdbc.update("INSERT INTO fills (id, order_id, price, volume, spread_applied) VALUES (?,?,?,?,?)",
+            UUID.randomUUID(), orderId, price, req.volume(), spread);
+        UUID positionId = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO positions (id, account_id, open_order_id, symbol, side, volume, entry_price, stop_loss, take_profit, status)
+            VALUES (?,?,?,?,?,?,?,?,?, 'OPEN')""",
+            positionId, accountId, orderId, inst.symbol(), side, req.volume(), price, req.stopLoss(), req.takeProfit());
+        audit.record(userId, "ORDER_FILLED", "order", orderId, Map.of("symbol", inst.symbol(), "side", side,
+            "volume", req.volume(), "price", price, "positionId", positionId));
+        return byKey(userId, idempotencyKey, hash).orElseThrow();
+    }
+
+    private RiskEngine.Context context(UUID userId, UUID accountId, String status, Instrument inst, OrderRequest req,
+                                      String side, String key) {
+        RiskProfile profile = riskProfile(userId);
+        Quote quote = market.quote(inst.symbol()).orElse(null);
+        BigDecimal balance = jdbc.queryForObject("SELECT balance FROM paper_accounts WHERE id = ?", BigDecimal.class, accountId);
+        List<OpenPos> open = openPositions(accountId);
+        Optional<BigDecimal> unrealised = unrealised(open);
+        BigDecimal equity = unrealised.map(balance::add).orElse(null);
+        BigDecimal existing = BigDecimal.ZERO;
+        for (OpenPos p : open) {
+            if (!p.symbol().equals(inst.symbol())) continue;
+            BigDecimal conv = quoteToUsd(inst).orElse(BigDecimal.ONE);
+            existing = existing.add(p.entry().multiply(p.volume()).multiply(inst.contractSize()).multiply(conv));
+        }
+        BigDecimal realisedToday = jdbc.queryForObject("""
+            SELECT coalesce(sum(p.realised_pnl), 0) FROM positions p JOIN users u ON u.id = ?
+            WHERE p.account_id = ? AND p.status = 'CLOSED'
+              AND p.closed_at >= (date_trunc('day', now() AT TIME ZONE u.timezone) AT TIME ZONE u.timezone)""",
+            BigDecimal.class, userId, accountId);
+        boolean duplicate = jdbc.queryForObject("""
+            SELECT count(*) FROM orders WHERE account_id = ? AND symbol = ? AND side = ? AND volume = ? AND status = 'FILLED'
+              AND idempotency_key <> ? AND created_at > now() - interval '3 seconds'""",
+            Integer.class, accountId, inst.symbol(), side, req.volume(), key) > 0;
+        return new RiskEngine.Context(halted(), profile.killSwitch(), status, inst, quote, atrH1(inst.symbol()),
+            quoteToUsd(inst).orElse(null), equity, profile, open.size(), existing,
+            realisedToday.add(unrealised.orElse(BigDecimal.ZERO)), duplicate, Instant.now());
+    }
+
+    private Optional<OrderDto> byKey(UUID userId, String key, String hash) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            SELECT o.*, f.price AS fill_price, p.id AS position_id FROM orders o
+            LEFT JOIN fills f ON f.order_id = o.id LEFT JOIN positions p ON p.open_order_id = o.id
+            WHERE o.user_id = ? AND o.idempotency_key = ?""", userId, key);
+        if (rows.isEmpty()) return Optional.empty();
+        if (!rows.getFirst().get("request_hash").equals(hash)) {
+            throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT",
+                "This Idempotency-Key was already used for a different order.");
+        }
+        return Optional.of(orderDto(rows.getFirst()));
+    }
+
+    public List<OrderDto> orders(UUID userId) {
+        return jdbc.queryForList("""
+            SELECT o.*, f.price AS fill_price, p.id AS position_id FROM orders o
+            LEFT JOIN fills f ON f.order_id = o.id LEFT JOIN positions p ON p.open_order_id = o.id
+            WHERE o.user_id = ? ORDER BY o.created_at DESC LIMIT 100""", userId).stream().map(this::orderDto).toList();
+    }
+
+    private OrderDto orderDto(Map<String, Object> r) {
+        int prec = instruments.require((String) r.get("symbol")).pricePrecision();
+        return new OrderDto((UUID) r.get("id"), (String) r.get("symbol"), (String) r.get("side"), lots((BigDecimal) r.get("volume")),
+            px((BigDecimal) r.get("stop_loss"), prec), px((BigDecimal) r.get("take_profit"), prec), (String) r.get("status"),
+            (String) r.get("reject_code"), (String) r.get("reject_detail"), px((BigDecimal) r.get("fill_price"), prec),
+            (UUID) r.get("position_id"), (String) r.get("source"), (UUID) r.get("analysis_id"),
+            ((Timestamp) r.get("created_at")).toInstant(), MODE);
+    }
+
+    // ------------------------------------------------------------------ positions
+
+    @Transactional
+    public List<PositionDto> positions(UUID userId, String status) {
+        UUID accountId = ensureAccount(userId);
+        String st = "CLOSED".equalsIgnoreCase(status) ? "CLOSED" : "OPEN";
+        return jdbc.queryForList("SELECT * FROM positions WHERE account_id = ? AND status = ? ORDER BY opened_at DESC LIMIT 100",
+            accountId, st).stream().map(this::positionDto).toList();
+    }
+
+    private PositionDto positionDto(Map<String, Object> r) {
+        Instrument inst = instruments.require((String) r.get("symbol"));
+        int prec = inst.pricePrecision();
+        boolean open = "OPEN".equals(r.get("status"));
+        String current = null, unrealised = null;
+        boolean stale = false;
+        if (open) {
+            OpenPos p = openPos(r);
+            Optional<BigDecimal> mark = markPrice(p, inst);
+            Optional<BigDecimal> conv = quoteToUsd(inst);
+            stale = mark.isEmpty() || conv.isEmpty();
+            if (!stale) {
+                current = px(mark.get(), prec);
+                unrealised = money(pnl(p, mark.get(), inst, conv.get()));
+            }
+        }
+        Timestamp closed = (Timestamp) r.get("closed_at");
+        return new PositionDto((UUID) r.get("id"), inst.symbol(), (String) r.get("side"), lots((BigDecimal) r.get("volume")),
+            px((BigDecimal) r.get("entry_price"), prec), px((BigDecimal) r.get("stop_loss"), prec),
+            px((BigDecimal) r.get("take_profit"), prec), (String) r.get("status"), current, unrealised, stale,
+            px((BigDecimal) r.get("close_price"), prec), (String) r.get("close_reason"),
+            r.get("realised_pnl") == null ? null : money((BigDecimal) r.get("realised_pnl")),
+            ((Timestamp) r.get("opened_at")).toInstant(), closed == null ? null : closed.toInstant());
+    }
+
+    @Transactional
+    public PositionDto closePosition(UUID userId, UUID positionId) {
+        UUID accountId = ensureAccount(userId);
+        jdbc.queryForObject("SELECT status FROM paper_accounts WHERE id = ? FOR UPDATE", String.class, accountId);
+        Map<String, Object> r = jdbc.queryForList("SELECT * FROM positions WHERE id = ? AND account_id = ?", positionId, accountId)
+            .stream().findFirst().orElseThrow(() -> ApiException.notFound("Position"));
+        if (!"OPEN".equals(r.get("status"))) {
+            throw new ApiException(HttpStatus.CONFLICT, "POSITION_CLOSED", "Position is already closed.");
+        }
+        OpenPos p = openPos(r);
+        Instrument inst = instruments.require(p.symbol());
+        BigDecimal price = markPrice(p, inst).orElseThrow(() -> new ApiException(HttpStatus.UNPROCESSABLE_CONTENT,
+            "RISK_STALE_PRICE", "No fresh price available; the position was not closed."));
+        if (!close(p, price, "MANUAL", userId)) throw new ApiException(HttpStatus.CONFLICT, "POSITION_CLOSED", "Position is already closed.");
+        return positions(userId, "CLOSED").stream().filter(x -> x.id().equals(positionId)).findFirst().orElseThrow();
+    }
+
+    /** Books the close exactly once (the conditional UPDATE guards against a concurrent close). */
+    private boolean close(OpenPos p, BigDecimal price, String reason, UUID actor) {
+        Instrument inst = instruments.require(p.symbol());
+        BigDecimal conv = quoteToUsd(inst).orElse(null);
+        if (conv == null) return false;
+        BigDecimal pnl = pnl(p, price, inst, conv);
+        int n = jdbc.update("""
+            UPDATE positions SET status = 'CLOSED', close_price = ?, close_reason = ?, realised_pnl = ?, closed_at = now()
+            WHERE id = ? AND status = 'OPEN'""", price, reason, pnl, p.id());
+        if (n == 0) return false;
+        if (pnl.signum() != 0) {
+            jdbc.update("INSERT INTO ledger_entries (account_id, type, amount, position_id) VALUES (?, 'REALISED_PNL', ?, ?)",
+                p.accountId(), pnl, p.id());
+            jdbc.update("UPDATE paper_accounts SET balance = balance + ? WHERE id = ?", pnl, p.accountId());
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("reason", reason);
+        data.put("price", price);
+        data.put("pnl", pnl);
+        audit.record(actor, "POSITION_CLOSED", "position", p.id(), data);
+        return true;
+    }
+
+    /** Called by the marking job: closes positions whose stop or target was touched by the current bid/ask. */
+    public int markAll() {
+        int closed = 0;
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT * FROM positions WHERE status = 'OPEN'");
+        for (Map<String, Object> r : rows) {
+            OpenPos p = openPos(r);
+            Instrument inst = instruments.require(p.symbol());
+            Optional<Quote> q = market.quote(p.symbol()).filter(x -> x.isFresh(RiskEngine.maxQuoteAge(inst), Instant.now()));
+            if (q.isEmpty()) continue; // stale price: never close on a guess
+            BigDecimal mark = p.buy() ? q.get().bid() : q.get().ask();
+            String reason = null;
+            BigDecimal level = null;
+            if (p.buy() ? mark.compareTo(p.stopLoss()) <= 0 : mark.compareTo(p.stopLoss()) >= 0) {
+                reason = "STOP_LOSS";
+                level = p.stopLoss();
+            } else if (p.takeProfit() != null && (p.buy() ? mark.compareTo(p.takeProfit()) >= 0 : mark.compareTo(p.takeProfit()) <= 0)) {
+                reason = "TAKE_PROFIT";
+                level = p.takeProfit();
+            }
+            if (reason == null) continue;
+            String why = reason;
+            BigDecimal at = level; // shortcut: fills at the SL/TP level even if price gapped through it (P2: gap handling)
+            Boolean ok = tx.execute(s -> {
+                jdbc.queryForObject("SELECT status FROM paper_accounts WHERE id = ? FOR UPDATE", String.class, p.accountId());
+                return close(p, at, why, null);
+            });
+            if (Boolean.TRUE.equals(ok)) closed++;
+        }
+        return closed;
+    }
+
+    // ------------------------------------------------------------------ risk profile & kill switch
+
+    public RiskProfile riskProfile(UUID userId) {
+        jdbc.update("INSERT INTO risk_profiles (user_id) VALUES (?) ON CONFLICT DO NOTHING", userId);
+        return jdbc.queryForObject("SELECT * FROM risk_profiles WHERE user_id = ?", (rs, i) -> new RiskProfile(
+            rs.getBigDecimal("max_risk_pct_per_trade"), rs.getBigDecimal("max_lot"), rs.getInt("max_open_positions"),
+            rs.getBigDecimal("max_exposure_pct_per_instrument"), rs.getBigDecimal("max_daily_loss_pct"),
+            rs.getBoolean("kill_switch")), userId);
+    }
+
+    @Transactional
+    public RiskProfile updateRiskProfile(UUID userId, RiskProfile p) {
+        riskProfile(userId);
+        jdbc.update("""
+            UPDATE risk_profiles SET max_risk_pct_per_trade = ?, max_lot = ?, max_open_positions = ?,
+              max_exposure_pct_per_instrument = ?, max_daily_loss_pct = ?, updated_at = now() WHERE user_id = ?""",
+            p.maxRiskPctPerTrade(), p.maxLot(), p.maxOpenPositions(), p.maxExposurePctPerInstrument(), p.maxDailyLossPct(), userId);
+        audit.record(userId, "RISK_PROFILE_UPDATED", "risk_profile", userId, Map.of("profile", p));
+        return riskProfile(userId);
+    }
+
+    public record KillSwitchResult(boolean killSwitch, int closed, List<String> notClosed) {
+    }
+
+    @Transactional
+    public KillSwitchResult killSwitch(UUID userId, boolean enabled, boolean closePositions) {
+        UUID accountId = ensureAccount(userId);
+        jdbc.queryForObject("SELECT status FROM paper_accounts WHERE id = ? FOR UPDATE", String.class, accountId);
+        jdbc.update("UPDATE risk_profiles SET kill_switch = ?, updated_at = now() WHERE user_id = ?", enabled, userId);
+        int closed = 0;
+        List<String> notClosed = new ArrayList<>();
+        if (enabled && closePositions) {
+            for (OpenPos p : openPositions(accountId)) {
+                Optional<BigDecimal> price = markPrice(p, instruments.require(p.symbol()));
+                if (price.isPresent() && close(p, price.get(), "KILL_SWITCH", userId)) closed++;
+                else notClosed.add(p.id().toString()); // no fresh price: left open and reported, never closed at a guess
+            }
+        }
+        audit.record(userId, enabled ? "KILL_SWITCH_ON" : "KILL_SWITCH_OFF", "risk_profile", userId,
+            Map.of("closed", closed, "notClosed", notClosed.size()));
+        return new KillSwitchResult(enabled, closed, notClosed);
+    }
+
+    // ------------------------------------------------------------------ admin
+
+    public boolean halted() {
+        return Boolean.parseBoolean(jdbc.queryForObject("SELECT value::text FROM global_settings WHERE key = 'trading_halted'", String.class));
+    }
+
+    public void setHalted(UUID adminId, boolean halted) {
+        jdbc.update("UPDATE global_settings SET value = ?::jsonb WHERE key = 'trading_halted'", String.valueOf(halted));
+        audit.record(adminId, halted ? "TRADING_HALTED" : "TRADING_RESUMED", "global_settings", "trading_halted", Map.of());
+    }
+
+    /** Ledger invariants. Any mismatch freezes the account (read-only) until an admin investigates. */
+    public List<String> reconcile() {
+        List<String> problems = new ArrayList<>();
+        problems.addAll(jdbc.queryForList("""
+            SELECT a.id::text FROM paper_accounts a
+            WHERE a.balance <> (SELECT coalesce(sum(amount), 0) FROM ledger_entries l WHERE l.account_id = a.id)""", String.class)
+            .stream().map(id -> id + ": balance does not equal ledger sum").toList());
+        problems.addAll(jdbc.queryForList("""
+            SELECT o.account_id::text FROM orders o LEFT JOIN positions p ON p.open_order_id = o.id
+            WHERE o.status = 'FILLED' AND p.id IS NULL""", String.class)
+            .stream().map(id -> id + ": filled order without a position").toList());
+        for (String p : problems) {
+            String id = p.substring(0, 36);
+            jdbc.update("UPDATE paper_accounts SET status = 'FROZEN' WHERE id = ?::uuid AND status = 'ACTIVE'", id);
+            log.error("Reconciliation mismatch, account frozen: {}", p);
+        }
+        return problems;
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private List<OpenPos> openPositions(UUID accountId) {
+        return jdbc.queryForList("SELECT * FROM positions WHERE account_id = ? AND status = 'OPEN'", accountId)
+            .stream().map(TradingService::openPos).toList();
+    }
+
+    private static OpenPos openPos(Map<String, Object> r) {
+        return new OpenPos((UUID) r.get("id"), (UUID) r.get("account_id"), (String) r.get("symbol"), (String) r.get("side"),
+            (BigDecimal) r.get("volume"), (BigDecimal) r.get("entry_price"), (BigDecimal) r.get("stop_loss"),
+            (BigDecimal) r.get("take_profit"));
+    }
+
+    /** Empty when any open position cannot be priced: equity is then unknown, and orders fail safe. */
+    private Optional<BigDecimal> unrealised(List<OpenPos> open) {
+        BigDecimal sum = BigDecimal.ZERO;
+        for (OpenPos p : open) {
+            Instrument inst = instruments.require(p.symbol());
+            Optional<BigDecimal> mark = markPrice(p, inst);
+            Optional<BigDecimal> conv = quoteToUsd(inst);
+            if (mark.isEmpty() || conv.isEmpty()) return Optional.empty();
+            sum = sum.add(pnl(p, mark.get(), inst, conv.get()));
+        }
+        return Optional.of(sum);
+    }
+
+    /** Price a position closes at now: bid for a long, ask for a short, only if fresh. */
+    private Optional<BigDecimal> markPrice(OpenPos p, Instrument inst) {
+        return market.quote(p.symbol()).filter(q -> q.isFresh(RiskEngine.maxQuoteAge(inst), Instant.now()))
+            .map(q -> p.buy() ? q.bid() : q.ask());
+    }
+
+    static BigDecimal pnl(OpenPos p, BigDecimal price, Instrument inst, BigDecimal quoteToUsd) {
+        BigDecimal diff = p.buy() ? price.subtract(p.entry()) : p.entry().subtract(price);
+        return diff.multiply(p.volume()).multiply(inst.contractSize()).multiply(quoteToUsd).setScale(2, RoundingMode.HALF_EVEN);
+    }
+
+    /** USD value of one unit of the instrument's quote currency, from a live USDxxx quote. */
+    Optional<BigDecimal> quoteToUsd(Instrument inst) {
+        if (inst.quoteCurrency().equals("USD")) return Optional.of(BigDecimal.ONE);
+        return instruments.find("USD" + inst.quoteCurrency()).flatMap(conv -> market.quote(conv.symbol())
+            .filter(q -> q.isFresh(RiskEngine.maxQuoteAge(conv), Instant.now()))
+            .map(q -> BigDecimal.ONE.divide(q.mid(), 10, RoundingMode.HALF_EVEN)));
+    }
+
+    private Double atrH1(String symbol) {
+        try {
+            var bars = market.series(symbol, Timeframe.H1, 60).completeCandles();
+            if (bars.size() < 15) return null;
+            return Indicators.last(Indicators.atr(Indicators.highs(bars), Indicators.lows(bars), Indicators.closes(bars), 14));
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static String requestHash(String symbol, String side, OrderRequest r) {
+        String canonical = String.join("|", symbol, side, plain(r.volume()), plain(r.stopLoss()), plain(r.takeProfit()),
+            String.valueOf(r.analysisId()));
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String plain(BigDecimal v) {
+        return v == null ? "-" : v.stripTrailingZeros().toPlainString();
+    }
+
+    static String money(BigDecimal v) {
+        return v.setScale(2, RoundingMode.HALF_EVEN).toPlainString();
+    }
+
+    private static String px(BigDecimal v, int prec) {
+        return v == null ? null : v.setScale(prec, RoundingMode.HALF_EVEN).toPlainString();
+    }
+
+    private static String lots(BigDecimal v) {
+        return v.stripTrailingZeros().toPlainString();
+    }
+}

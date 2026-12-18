@@ -1,0 +1,6 @@
+trendvane:
+  jwt:
+    secret: test-secret-test-secret-test-secret-0123456789
+  admin-emails: admin@example.com
+  trading:
+    jobs-enabled: false
