@@ -200,8 +200,14 @@ class PaperTradingTest {
                 .param("symbol", "BTCUSD").param("side", "BUY").param("stopLoss", "101.00"))
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RISK_INVALID_STOP"));
         mvc.perform(get("/api/v1/trading/position-size").header("Authorization", auth)
+                .param("symbol", "BTCUSD").param("side", "BUY").param("stopLoss", "100.00")) // 0.10 from entry < 0.1 x ATR 2.0
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("RISK_INVALID_STOP"));
+        mvc.perform(get("/api/v1/trading/position-size").header("Authorization", auth)
                 .param("symbol", "BTCUSD").param("side", "BUY").param("stopLoss", "70.10").param("riskPct", "2"))
             .andExpect(status().isBadRequest()); // above the user's 1% limit
+        mvc.perform(get("/api/v1/trading/position-size").header("Authorization", auth)
+                .param("symbol", "BTCUSD").param("side", "BUY")) // no stopLoss
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         btc.set(null);
         mvc.perform(get("/api/v1/trading/position-size").header("Authorization", auth)
                 .param("symbol", "BTCUSD").param("side", "BUY").param("stopLoss", "70.10"))
@@ -227,6 +233,25 @@ class PaperTradingTest {
         assertThat(newAcct).isNotEqualTo(oldAcct);
         assertThat(trading.reconcile()).noneMatch(p -> p.startsWith(oldAcct.toString()) || p.startsWith(newAcct.toString()));
         order(auth, "r2", body("BUY", "1", "98.00", null)).andExpect(jsonPath("$.status").value("FILLED"));
+
+        // today's loss on the closed account still counts after the reset
+        jdbc.update("UPDATE positions SET realised_pnl = -1000 WHERE id = ?::uuid", pos);
+        order(auth, "r3", body("BUY", "0.5", "98.00", null)).andExpect(jsonPath("$.code").value("RISK_DAILY_LOSS_LIMIT"));
+    }
+
+    @Test
+    void parallelResetsBothSucceedAndLeaveOneActiveAccount() throws Exception {
+        mvc.perform(get("/api/v1/trading/account").header("Authorization", auth));
+        var pool = Executors.newFixedThreadPool(2);
+        List<Callable<Integer>> resets = new ArrayList<>();
+        for (int i = 0; i < 2; i++) resets.add(() -> mvc.perform(post("/api/v1/trading/account/reset").header("Authorization", auth))
+            .andReturn().getResponse().getStatus());
+        assertThat(pool.invokeAll(resets).stream().map(f -> { try { return f.get(); } catch (Exception e) { return -1; } }))
+            .containsOnly(200);
+        pool.shutdown();
+        String user = JsonPath.read(mvc.perform(get("/api/v1/me").header("Authorization", auth)).andReturn().getResponse().getContentAsString(), "$.id");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM paper_accounts WHERE user_id = ?::uuid AND status <> 'CLOSED'",
+            Integer.class, user)).isEqualTo(1);
     }
 
     @Test
@@ -236,9 +261,15 @@ class PaperTradingTest {
         mvc.perform(get("/api/v1/admin/users").header("Authorization", newest)).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/trading/account").header("Authorization", newest));
         mvc.perform(get("/api/v1/admin/users").header("Authorization", admin))
-            .andExpect(status().isOk()).andExpect(jsonPath("$[0].balance").value("10000.00"))
-            .andExpect(jsonPath("$[0].accountStatus").value("ACTIVE")).andExpect(jsonPath("$[0].role").value("USER"))
-            .andExpect(jsonPath("$[0].passwordHash").doesNotExist());
+            .andExpect(status().isOk()).andExpect(jsonPath("$.users[0].balance").value("10000.00"))
+            .andExpect(jsonPath("$.users[0].accountStatus").value("ACTIVE")).andExpect(jsonPath("$.users[0].role").value("USER"))
+            .andExpect(jsonPath("$.users[0].passwordHash").doesNotExist()).andExpect(jsonPath("$.page").value(0))
+            .andExpect(jsonPath("$.size").value(50));
+        long total = JsonPath.<Number>read(mvc.perform(get("/api/v1/admin/users").header("Authorization", admin))
+            .andReturn().getResponse().getContentAsString(), "$.total").longValue();
+        assertThat(total).isEqualTo(jdbc.queryForObject("SELECT count(*) FROM users", Long.class));
+        mvc.perform(get("/api/v1/admin/users").param("page", "100000").header("Authorization", admin))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.users.length()").value(0));
     }
 
     @Test

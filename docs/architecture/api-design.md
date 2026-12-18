@@ -55,14 +55,14 @@
 |---|---|---|
 | GET/PUT | `/risk-profile` | limits; PUT is validated against hard platform maximums |
 | POST | `/risk-profile/kill-switch` | `{enabled: true, closePositions: bool}` → `{positionsClosed}` |
-| POST | `/tools/position-size` | `{symbol, accountBalance, riskPct, entry, stopLoss}` → `{volume, riskAmount, pipDistance, pipValuePerLot}` |
+| GET | `/trading/position-size?symbol=&side=&stopLoss=&riskPct=` | `riskPct` defaults to, and may not exceed, the profile limit. Uses the live quote, current equity and existing exposure → `{entry, stopDistance, riskPerLotUsd, maxRiskUsd, volume, riskUsd, limitedBy: RISK\|MAX_LOT\|EXPOSURE}`; `volume` is null when even the minimum lot fails. `400 RISK_INVALID_STOP` for a stop on the wrong side or closer than 0.1 × ATR(14, H1); `409 RISK_STALE_PRICE` without a fresh quote, conversion or ATR. |
 
 ### Paper trading (all responses carry `mode: SIMULATED`)
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/paper/accounts` | `{name, startingBalance (100–1,000,000)}` → account |
 | GET | `/paper/accounts/current` | `{balance, equity, unrealisedPnl, usedExposure, dailyPnl, openPositions}` |
-| POST | `/paper/accounts/current/reset` | closes positions, new account |
+| POST | `/trading/account/reset` | Closes the current account and opens a fresh one at the starting balance; history stays with the closed account. Refused with `409 OPEN_POSITIONS` while positions are open (the user closes them first), `409 ACCOUNT_NOT_ACTIVE` for a frozen account. A duplicate concurrent reset returns the new account. Today's realised loss keeps counting toward the daily loss limit after a reset. |
 | POST | `/paper/orders` *(Idempotency-Key)* | `{side, symbol, volume? or riskPct?, stopLoss, takeProfit?, analysisId?}` → `201 {order, position}` or `422 {code: RISK_*}` |
 | GET | `/paper/orders?page=` | order history including rejections |
 | GET | `/paper/positions?status=OPEN` | with live `unrealisedPnl` |
@@ -72,7 +72,7 @@
 `POST /strategies/validate`, `POST /strategies`, `GET /strategies`, `POST /backtests {strategyId, symbol, timeframe, from, to, costs}` → result (sync, bounded to ≤20k bars), `GET /backtests/{id}`.
 
 ### Admin (`ADMIN` role)
-`GET /admin/users`, `PUT /admin/trading-halt {halted}`, `GET /admin/providers`, `GET /admin/audit?entity=&page=`.
+`GET /admin/users?page=` → `{total, page, size: 50, users}` (newest first), `PUT /admin/trading-halt {halted}`, `GET /admin/providers`, `GET /admin/audit?entity=&page=`.
 
 ### Operational
 `GET /actuator/health` (public, no details), `/actuator/prometheus` (internal network only).

@@ -75,6 +75,17 @@ class RiskEngineTest {
     }
 
     @Test
+    void sizedVolumeIsAcceptedEvenWhenCentRoundingTouchesTheExposureCap() {
+        // 1,984.985 open + 0.15 lots x 100.10 = 15.015 -> exactly the 2,000 cap, but evaluate() rounds 15.015 up to 15.02
+        BigDecimal existing = new BigDecimal("1984.985");
+        RiskEngine.Size s = RiskEngine.size(BTC, true, OK.quote(), new BigDecimal("99.00"), BigDecimal.ONE, new BigDecimal("10000"),
+            new BigDecimal("1"), DEFAULTS, existing).orElseThrow();
+        RiskEngine.Context c = with(OK, false, false, "ACTIVE", OK.quote(), 2.0, BigDecimal.ONE, 0, existing, BigDecimal.ZERO, false);
+        assertThat(RiskEngine.evaluate(buy(s.volume(), "99.00", null), c).code()).isNull();
+        assertThat(s.volume()).isEqualTo("0.14");
+    }
+
+    @Test
     void validOrderPasses() {
         RiskEngine.Decision d = RiskEngine.evaluate(good, OK);
         assertThat(d.approved()).isTrue();

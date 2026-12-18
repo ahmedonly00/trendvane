@@ -137,8 +137,13 @@ final class RiskEngine {
         BigDecimal byRisk = steps(maxRisk, riskPerLot, inst);
         BigDecimal maxNotional = equity.multiply(profile.maxExposurePctPerInstrument()).movePointLeft(2)
             .multiply(leverageCap(inst)).setScale(2, RoundingMode.HALF_EVEN);
-        BigDecimal byExposure = steps(maxNotional.subtract(existingNotionalUsd).max(BigDecimal.ZERO),
-            entry.multiply(inst.contractSize()).multiply(quoteToUsd), inst);
+        BigDecimal perLotNotional = entry.multiply(inst.contractSize()).multiply(quoteToUsd);
+        BigDecimal byExposure = steps(maxNotional.subtract(existingNotionalUsd).max(BigDecimal.ZERO), perLotNotional, inst);
+        // evaluate() rounds the new notional to cents before comparing, which can tip an exact fit over the cap
+        while (byExposure.signum() > 0 && byExposure.multiply(perLotNotional).setScale(2, RoundingMode.HALF_EVEN)
+                .add(existingNotionalUsd).compareTo(maxNotional) > 0) {
+            byExposure = byExposure.subtract(inst.lotStep());
+        }
         BigDecimal byLot = inst.maxLot().min(profile.maxLot());
         BigDecimal vol = byRisk.min(byExposure).min(byLot);
         String limitedBy = vol.compareTo(byRisk) == 0 ? "RISK" : vol.compareTo(byExposure) == 0 ? "EXPOSURE" : "MAX_LOT";

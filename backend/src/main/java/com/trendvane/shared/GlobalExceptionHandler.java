@@ -11,6 +11,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -34,10 +35,14 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
-            MissingRequestHeaderException.class})
+            MissingRequestHeaderException.class, MissingServletRequestParameterException.class})
     ResponseEntity<ApiError> badRequest(Exception e) {
-        return body(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", e instanceof MissingRequestHeaderException m
-                ? "Missing header " + m.getHeaderName() : "Malformed request", Map.of());
+        String message = switch (e) {
+            case MissingRequestHeaderException m -> "Missing header " + m.getHeaderName();
+            case MissingServletRequestParameterException m -> "Missing parameter " + m.getParameterName();
+            default -> "Malformed request";
+        };
+        return body(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", message, Map.of());
     }
 
     @ExceptionHandler(AccessDeniedException.class)

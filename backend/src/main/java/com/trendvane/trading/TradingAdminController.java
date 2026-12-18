@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** ADMIN role enforced for /api/v1/admin/** in SecurityConfig. */
@@ -36,8 +37,8 @@ class TradingAdminController {
     }
 
     @GetMapping("/users")
-    List<TradingService.AdminUser> users() {
-        return trading.adminUsers();
+    TradingService.AdminUsers users(@RequestParam(defaultValue = "0") int page) {
+        return trading.adminUsers(page);
     }
 
     @PostMapping("/reconcile")

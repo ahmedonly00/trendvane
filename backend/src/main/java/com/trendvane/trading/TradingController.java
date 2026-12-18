@@ -56,7 +56,6 @@ class TradingController {
         return trading.account(CurrentUser.id());
     }
 
-    /** Market order on the simulated account. Rejections are stored and answered with 422 and a stable code. */
     @PostMapping("/account/reset")
     TradingService.AccountDto resetAccount() {
         return trading.resetAccount(CurrentUser.id());
@@ -68,6 +67,7 @@ class TradingController {
         return trading.positionSize(CurrentUser.id(), symbol, side, stopLoss, riskPct);
     }
 
+    /** Market order on the simulated account. Rejections are stored and answered with 422 and a stable code. */
     @PostMapping("/orders")
     ResponseEntity<TradingService.OrderDto> place(@RequestHeader("Idempotency-Key") String key, @Valid @RequestBody PlaceOrder req) {
         if (key.isBlank() || key.length() > 100) {

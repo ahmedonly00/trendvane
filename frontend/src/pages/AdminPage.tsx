@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 
@@ -12,13 +13,27 @@ interface AdminUser {
   accountStatus: string | null
 }
 
+interface AdminUsers {
+  total: number
+  page: number
+  size: number
+  users: AdminUser[]
+}
+
 export function AdminPage() {
   const { user } = useAuth()
   const qc = useQueryClient()
   const isAdmin = user?.role === 'ADMIN'
   const halt = useQuery({ queryKey: ['admin', 'halt'], queryFn: () => api<{ halted: boolean }>('/admin/trading-halt'), enabled: isAdmin })
   const providers = useQuery({ queryKey: ['admin', 'providers'], queryFn: () => api<{ providers: Record<string, boolean> }>('/market/status'), enabled: isAdmin })
-  const users = useQuery({ queryKey: ['admin', 'users'], queryFn: () => api<AdminUser[]>('/admin/users'), enabled: isAdmin })
+  const [page, setPage] = useState(0)
+  const users = useQuery({
+    queryKey: ['admin', 'users', page], queryFn: () => api<AdminUsers>(`/admin/users?page=${page}`),
+    enabled: isAdmin, placeholderData: keepPreviousData,
+  })
+  const shown = users.data?.users ?? []
+  const first = users.data ? users.data.page * users.data.size : 0
+  const hasNext = !!users.data && first + shown.length < users.data.total
   const setHalt = useMutation({
     mutationFn: (halted: boolean) => api<{ halted: boolean }>('/admin/trading-halt', { method: 'PUT', body: { halted } }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['admin'] }),
@@ -66,14 +81,23 @@ export function AdminPage() {
         </section>
       </div>
       <section className="card">
-        <h2 className="px-4 pt-3 font-medium text-white">Users ({users.data?.length ?? '…'})</h2>
+        <div className="flex items-center justify-between px-4 pt-3">
+          <h2 className="font-medium text-white">Users ({users.data?.total ?? '…'})</h2>
+          {users.data && users.data.total > users.data.size && (
+            <div className="flex items-center gap-2 text-sm text-slate-400">
+              <span>{first + 1}–{first + shown.length} of {users.data.total}</span>
+              <button className="btn-ghost text-sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+              <button className="btn-ghost text-sm" disabled={!hasNext} onClick={() => setPage(page + 1)}>Next</button>
+            </div>
+          )}
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[40rem] whitespace-nowrap text-sm [&_td]:pr-3 [&_th]:pr-3">
             <thead className="text-left text-xs text-slate-500">
               <tr><th className="px-4 py-2">Email</th><th>Name</th><th>Role</th><th>Joined</th><th>Balance (USD)</th><th>Open</th><th>Account</th></tr>
             </thead>
             <tbody className="divide-y divide-edge">
-              {users.data?.map((u) => (
+              {shown.map((u) => (
                 <tr key={u.email}>
                   <td className="px-4 py-2 text-white">{u.email}</td><td className="text-slate-300">{u.displayName}</td>
                   <td className="text-slate-400">{u.role}</td><td className="text-slate-400">{new Date(u.createdAt).toLocaleDateString()}</td>

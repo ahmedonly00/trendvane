@@ -117,6 +117,7 @@ public class TradingService {
     public AccountDto resetAccount(UUID userId) {
         UUID id = ensureAccount(userId);
         String status = jdbc.queryForObject("SELECT status FROM paper_accounts WHERE id = ? FOR UPDATE", String.class, id);
+        if ("CLOSED".equals(status)) return account(userId); // a concurrent reset got here first
         if (!"ACTIVE".equals(status)) {
             throw new ApiException(HttpStatus.CONFLICT, "ACCOUNT_NOT_ACTIVE", "The account is " + status + " pending review and cannot be reset.");
         }
@@ -150,6 +151,14 @@ public class TradingService {
         if (q == null || conv.isEmpty() || unrealised.isEmpty()) {
             throw new ApiException(HttpStatus.CONFLICT, "RISK_STALE_PRICE", "No fresh price available, so a size cannot be calculated.");
         }
+        Double atr = atrH1(inst.symbol());
+        if (atr == null || atr.isNaN()) throw new ApiException(HttpStatus.CONFLICT, "RISK_STALE_PRICE", "Volatility (ATR H1) unavailable.");
+        BigDecimal entry = s.equals("BUY") ? q.ask() : q.bid();
+        BigDecimal stopDist = s.equals("BUY") ? entry.subtract(stopLoss) : stopLoss.subtract(entry);
+        // same minimum stop as RiskEngine.evaluate, so a size is never offered for a stop the order would reject
+        if (stopDist.signum() > 0 && stopDist.compareTo(BigDecimal.valueOf(0.1 * atr)) < 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "RISK_INVALID_STOP", "Stop loss is closer than 0.1 x ATR(14, H1) to entry.");
+        }
         return RiskEngine.size(inst, s.equals("BUY"), q, stopLoss, conv.get(), balance.add(unrealised.get()), pct, profile,
                 existingNotional(open, inst))
             .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "RISK_INVALID_STOP", "Stop loss must be on the losing side of the entry price."));
@@ -159,15 +168,22 @@ public class TradingService {
                             String accountStatus) {
     }
 
-    public List<AdminUser> adminUsers() {
-        return jdbc.query("""
+    public record AdminUsers(long total, int page, int size, List<AdminUser> users) {
+    }
+
+    public static final int ADMIN_PAGE_SIZE = 50;
+
+    public AdminUsers adminUsers(int page) {
+        int p = Math.max(page, 0);
+        long total = jdbc.queryForObject("SELECT count(*) FROM users", Long.class);
+        return new AdminUsers(total, p, ADMIN_PAGE_SIZE, jdbc.query("""
             SELECT u.email, u.display_name, u.role, u.created_at, a.balance, a.status AS account_status,
               (SELECT count(*) FROM positions p WHERE p.account_id = a.id AND p.status = 'OPEN') AS open_positions
             FROM users u LEFT JOIN paper_accounts a ON a.user_id = u.id AND a.status <> 'CLOSED'
-            ORDER BY u.created_at DESC LIMIT 200""", (rs, i) -> new AdminUser(rs.getString("email"), rs.getString("display_name"),
+            ORDER BY u.created_at DESC, u.id LIMIT ? OFFSET ?""", (rs, i) -> new AdminUser(rs.getString("email"), rs.getString("display_name"),
             rs.getString("role"), rs.getTimestamp("created_at").toInstant(),
             rs.getBigDecimal("balance") == null ? null : money(rs.getBigDecimal("balance")), rs.getInt("open_positions"),
-            rs.getString("account_status")));
+            rs.getString("account_status")), ADMIN_PAGE_SIZE, (long) p * ADMIN_PAGE_SIZE));
     }
 
     // ------------------------------------------------------------------ orders
@@ -232,10 +248,11 @@ public class TradingService {
         BigDecimal equity = unrealised.map(balance::add).orElse(null);
         BigDecimal existing = existingNotional(open, inst);
         BigDecimal realisedToday = jdbc.queryForObject("""
-            SELECT coalesce(sum(p.realised_pnl), 0) FROM positions p JOIN users u ON u.id = ?
-            WHERE p.account_id = ? AND p.status = 'CLOSED'
+            SELECT coalesce(sum(p.realised_pnl), 0) FROM positions p
+              JOIN paper_accounts a ON a.id = p.account_id JOIN users u ON u.id = a.user_id
+            WHERE a.user_id = ? AND p.status = 'CLOSED'
               AND p.closed_at >= (date_trunc('day', now() AT TIME ZONE u.timezone) AT TIME ZONE u.timezone)""",
-            BigDecimal.class, userId, accountId);
+            BigDecimal.class, userId); // per user, so a reset does not clear today's loss
         boolean duplicate = jdbc.queryForObject("""
             SELECT count(*) FROM orders WHERE account_id = ? AND symbol = ? AND side = ? AND volume = ? AND status = 'FILLED'
               AND idempotency_key <> ? AND created_at > now() - interval '3 seconds'""",
