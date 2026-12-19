@@ -236,7 +236,8 @@ function ResetAccount({ startingBalance, currency = 'USD' }: { startingBalance?:
             Start over with {startingBalance ? money(startingBalance, currency) : 'a fresh balance'}? Closed positions are cleared; your order log is kept.
           </span>
           <button className="btn bg-rose-600 text-xs text-white hover:bg-rose-500" onClick={() => { setConfirming(false); reset.mutate() }}>Yes, reset</button>
-          <button className="btn-ghost text-xs" onClick={() => setConfirming(false)}>Cancel</button>
+          {/* focus moves here so keyboard users are not dropped when the Reset button disappears; Cancel is the safe default */}
+          <button className="btn-ghost text-xs" autoFocus onClick={() => setConfirming(false)}>Cancel</button>
         </div>
       ) : (
         <button className="btn-ghost text-xs" disabled={reset.isPending} onClick={() => { reset.reset(); setConfirming(true) }}>Reset paper account</button>

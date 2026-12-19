@@ -61,7 +61,7 @@ export function SettingsPage() {
         <div className="space-y-3 p-5 text-sm">
           <p className="text-slate-400">Email</p>
           <p className="-mt-2 text-white">{user?.email}</p>
-          <p className="text-slate-400">To change your password we email you a secure link. Using it signs out your other sessions.</p>
+          <p className="text-slate-400">To change your password we email you a secure link. Setting a new password signs you out on every device, including this one.</p>
           <div className="flex flex-wrap items-center gap-3">
             <button className="btn-ghost text-sm" disabled={mail === 'sending' || mail === 'sent'} onClick={sendReset}>
               Email me a password link
