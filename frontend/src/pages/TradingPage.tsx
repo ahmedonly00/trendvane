@@ -203,6 +203,7 @@ function RiskPanel() {
         <button className={on ? 'btn-ghost text-sm' : 'btn bg-rose-600 text-sm text-white hover:bg-rose-500'} disabled={kill.isPending}
           onClick={() => kill.mutate(!on)}>{on ? 'Turn off' : 'Stop everything'}</button>
       </div>
+      {kill.error instanceof ApiError && <FormError message={kill.error.message} />}
       {kill.data && kill.data.notClosed.length > 0 && (
         <p role="alert" className="text-sm text-amber-300">{kill.data.notClosed.length} position(s) had no fresh price and are still open.</p>
       )}

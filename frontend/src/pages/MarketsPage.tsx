@@ -28,7 +28,7 @@ export function MarketsPage() {
   const qc = useQueryClient()
   const watched = !!watch.data?.some((w) => w.symbol === symbol)
   const toggleWatch = useMutation({
-    mutationFn: () => api(`/watchlist/${symbol}`, { method: watched ? 'DELETE' : 'PUT' }),
+    mutationFn: () => api(`/watchlist/${encodeURIComponent(symbol)}`, { method: watched ? 'DELETE' : 'PUT' }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['watchlist'] }),
   })
 
