@@ -58,19 +58,19 @@ export const useInstruments = () =>
 export const useCandles = (symbol: string, tf: Timeframe) =>
   useQuery({
     queryKey: ['candles', symbol, tf],
-    queryFn: () => api<Series>(`/instruments/${symbol}/candles?tf=${tf}&limit=300`),
+    queryFn: () => api<Series>(`/instruments/${encodeURIComponent(symbol)}/candles?tf=${tf}&limit=300`),
     refetchInterval: 20_000,
   })
 
 export const useIndicators = (symbol: string, tf: Timeframe) =>
   useQuery({
     queryKey: ['indicators', symbol, tf],
-    queryFn: () => api<IndicatorsDto>(`/instruments/${symbol}/indicators?tf=${tf}&limit=300`),
+    queryFn: () => api<IndicatorsDto>(`/instruments/${encodeURIComponent(symbol)}/indicators?tf=${tf}&limit=300`),
     refetchInterval: 60_000,
   })
 
 export const useQuote = (symbol: string) =>
-  useQuery({ queryKey: ['quote', symbol], queryFn: () => api<QuoteDto>(`/instruments/${symbol}/quote`), refetchInterval: 5_000 })
+  useQuery({ queryKey: ['quote', symbol], queryFn: () => api<QuoteDto>(`/instruments/${encodeURIComponent(symbol)}/quote`), refetchInterval: 5_000 })
 
 export const useWatchlist = () =>
   useQuery({ queryKey: ['watchlist'], queryFn: () => api<WatchItem[]>('/watchlist'), refetchInterval: 10_000 })

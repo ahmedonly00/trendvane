@@ -76,7 +76,8 @@ interface RequestOptions {
 export async function api<T>(path: string, opts: RequestOptions = {}, retried = false): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers }
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
-  if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+  // /auth/* works from the refresh cookie; an expired bearer would make the server reject it with 401 (e.g. logout)
+  if (accessToken && !path.startsWith('/auth/')) headers.Authorization = `Bearer ${accessToken}`
   const res = await fetch(`/api/v1${path}`, {
     method: opts.method ?? 'GET',
     headers,

@@ -37,10 +37,10 @@ export interface Analysis {
 export const useAnalyses = (symbol?: string) =>
   useQuery({
     queryKey: ['analyses', symbol ?? 'all'],
-    queryFn: () => api<Analysis[]>(`/analyses${symbol ? `?symbol=${symbol}` : ''}`),
+    queryFn: () => api<Analysis[]>(`/analyses${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ''}`),
   })
 
-export const useAnalysis = (id: string) => useQuery({ queryKey: ['analysis', id], queryFn: () => api<Analysis>(`/analyses/${id}`) })
+export const useAnalysis = (id: string) => useQuery({ queryKey: ['analysis', id], queryFn: () => api<Analysis>(`/analyses/${encodeURIComponent(id)}`) })
 
 export function useCreateAnalysis() {
   const qc = useQueryClient()

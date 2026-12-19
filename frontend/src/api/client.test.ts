@@ -42,4 +42,14 @@ describe('api client', () => {
     expect(err.code).toBe('VALIDATION_FAILED')
     expect(err.fieldErrors()).toEqual({ email: 'invalid' })
   })
+
+  it('sends no bearer to /auth/ calls, so an expired token cannot block logout', async () => {
+    setAccessToken('expired')
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(null, { status: 204 }))
+    await api('/auth/logout', { method: 'POST' })
+    await api('/me')
+    const auth = (i: number) => (fetchMock.mock.calls[i][1]!.headers as Record<string, string>).Authorization
+    expect(auth(0)).toBeUndefined()
+    expect(auth(1)).toBe('Bearer expired')
+  })
 })
