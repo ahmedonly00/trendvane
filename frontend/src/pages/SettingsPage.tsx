@@ -39,7 +39,7 @@ export function SettingsPage() {
     }
     setPw({ busy: true })
     try {
-      const res = await api<TokenResponse>('/auth/password/change', {
+      const res = await api<TokenResponse>('/me/password', {
         method: 'POST', body: { currentPassword: f.get('currentPassword'), newPassword: f.get('newPassword') },
       })
       setAccessToken(res.accessToken) // the server signed out every session and opened a new one for this device

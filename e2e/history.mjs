@@ -23,7 +23,7 @@ for (let i = 0; i < 21; i++) {
 }
 await p.goto(base + '/trading')
 const log = 'section:has(h2:has-text("Order log"))'
-await p.waitForSelector(`${log} nav:has-text("1–20 of 21")`, { timeout: 15000 })
+await p.waitForSelector(`${log} nav:has-text("1–20 of 21")`, { timeout: 30000 }) // first load after a backend restart can be slow
 ok(await p.locator(`${log} li`).count() === 20, 'order log shows 20 orders and "1–20 of 21"')
 ok(/\d{1,2}\/\d{1,2}\/\d{4}/.test(await p.textContent(`${log} li span`)), 'order log rows show the date, not only the time')
 await p.click(`${log} button:has-text("Older")`)

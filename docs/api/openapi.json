@@ -242,34 +242,6 @@
         "tags" : [ "auth-controller" ]
       }
     },
-    "/api/v1/auth/password/change" : {
-      "post" : {
-        "operationId" : "changePassword",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/ChangePasswordRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/TokenResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "auth-controller" ]
-      }
-    },
     "/api/v1/auth/password/forgot" : {
       "post" : {
         "operationId" : "forgot",
@@ -557,6 +529,34 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/Me"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "me-controller" ]
+      }
+    },
+    "/api/v1/me/password" : {
+      "post" : {
+        "operationId" : "changePassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangePassword"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TokenResponse"
                 }
               }
             },
@@ -1102,7 +1102,7 @@
           }
         }
       },
-      "ChangePasswordRequest" : {
+      "ChangePassword" : {
         "type" : "object",
         "properties" : {
           "currentPassword" : {

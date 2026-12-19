@@ -163,7 +163,7 @@ class AuthFlowTest {
     }
 
     private org.springframework.test.web.servlet.ResultActions changePassword(String access, String current, String next) throws Exception {
-        return mvc.perform(post("/api/v1/auth/password/change").contentType(MediaType.APPLICATION_JSON)
+        return mvc.perform(post("/api/v1/me/password").contentType(MediaType.APPLICATION_JSON)
             .header("Authorization", access == null ? "" : "Bearer " + access)
             .content("{\"currentPassword\":\"%s\",\"newPassword\":\"%s\"}".formatted(current, next)));
     }
@@ -176,7 +176,7 @@ class AuthFlowTest {
         MvcResult here = login(email, "correct-horse-battery");
         String access = JsonPath.read(here.getResponse().getContentAsString(), "$.accessToken");
 
-        mvc.perform(post("/api/v1/auth/password/change").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/v1/me/password").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"currentPassword\":\"correct-horse-battery\",\"newPassword\":\"new-horse-battery\"}"))
             .andExpect(status().isUnauthorized());
         changePassword(access, "wrong-password-123", "new-horse-battery")

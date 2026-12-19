@@ -29,7 +29,7 @@
 | POST | `/auth/logout` | cookie → `204` (family revoked) |
 | POST | `/auth/password/forgot` | `{email}` → `202` (always, no enumeration) |
 | POST | `/auth/password/reset` | `{token, newPassword}` → `204` (all refresh tokens revoked) |
-| POST | `/auth/password/change` *(auth)* | `{currentPassword, newPassword}` → `200` token response with a new refresh cookie: every other session is signed out, this one stays in. `400 INVALID_CURRENT_PASSWORD`, `400 PASSWORD_UNCHANGED`; 5 attempts per 15 min per user. |
+| POST | `/me/password` *(auth)* | `{currentPassword, newPassword}` → `200` token response with a new refresh cookie: every other session is signed out, this one stays in. `400 INVALID_CURRENT_PASSWORD`, `400 PASSWORD_UNCHANGED`; 5 attempts per 15 min per user. |
 | GET/PATCH | `/me` *(auth)* | → `{id, email, displayName, timezone, role}` |
 
 ### Market

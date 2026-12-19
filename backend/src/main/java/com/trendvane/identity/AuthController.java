@@ -1,7 +1,6 @@
 package com.trendvane.identity;
 
 import com.trendvane.shared.ApiException;
-import com.trendvane.shared.CurrentUser;
 import com.trendvane.shared.TrendvaneProperties;
 import com.trendvane.shared.RateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
@@ -53,10 +52,6 @@ class AuthController {
     record ResetRequest(@NotBlank String token, @NotBlank @Size(min = 10, max = 128) String newPassword) {
     }
 
-    record ChangePasswordRequest(@NotBlank @Size(max = 128) String currentPassword,
-                                 @NotBlank @Size(min = 10, max = 128) String newPassword) {
-    }
-
     record TokenResponse(String accessToken, long expiresIn, MeController.Me user) {
     }
 
@@ -101,17 +96,14 @@ class AuthController {
         return ResponseEntity.noContent().build();
     }
 
-    /** Needs a signed-in user (CurrentUser answers 401 otherwise, although /auth/** is open to anonymous requests). */
-    @PostMapping("/password/change")
-    ResponseEntity<TokenResponse> changePassword(@Valid @RequestBody ChangePasswordRequest req) {
-        UUID userId = CurrentUser.id();
-        rateLimiter.check("password-change:" + userId, 5, Duration.ofMinutes(15)); // slows guessing with a stolen access token
-        return withCookie(auth.changePassword(userId, req.currentPassword(), req.newPassword()));
+    private ResponseEntity<TokenResponse> withCookie(AuthService.Session s) {
+        return sessionResponse(s, props.jwt().refreshTtl());
     }
 
-    private ResponseEntity<TokenResponse> withCookie(AuthService.Session s) {
+    /** A new session: access token in the body, refresh token in the cookie (also used by MeController). */
+    static ResponseEntity<TokenResponse> sessionResponse(AuthService.Session s, Duration refreshTtl) {
         return ResponseEntity.ok()
-            .header(HttpHeaders.SET_COOKIE, cookie(s.refreshToken(), props.jwt().refreshTtl()).toString())
+            .header(HttpHeaders.SET_COOKIE, cookie(s.refreshToken(), refreshTtl).toString())
             .body(new TokenResponse(s.accessToken(), s.expiresIn(), MeController.Me.of(s.user())));
     }
 
