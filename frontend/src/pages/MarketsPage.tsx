@@ -91,8 +91,8 @@ export function MarketsPage() {
             <header className="card flex flex-wrap items-center gap-x-6 gap-y-3 p-5">
               <div>
                 <div className="flex items-center gap-3">
-                  <h1 className="text-2xl font-semibold tracking-tight text-white">{symbol}</h1>
-                  <select className="input w-auto py-1 lg:hidden" aria-label="Market" value={symbol} onChange={(e) => navigate(`/markets/${e.target.value}`)}>
+                  <h1 className="sr-only text-2xl font-semibold tracking-tight text-white lg:not-sr-only">{symbol}</h1>
+                  <select className="input w-auto py-1 text-lg font-semibold lg:hidden" aria-label="Market" value={symbol} onChange={(e) => navigate(`/markets/${e.target.value}`)}>
                     {instruments.data?.map((i) => <option key={i.symbol} value={i.symbol}>{i.symbol}</option>)}
                   </select>
                 </div>
@@ -131,7 +131,10 @@ export function MarketsPage() {
                   </button>
                 ))}
               </div>
-              {s && <span className="ml-auto"><DataBadge status={s.dataStatus} source={s.source} asOf={s.asOf} /></span>}
+              {/* chart bars can differ from the live quote (e.g. delayed); only then show their own badge */}
+              {s && (!q || s.dataStatus !== q.dataStatus || s.source !== q.source) && (
+                <span className="ml-auto"><DataBadge status={s.dataStatus} source={s.source} asOf={s.asOf} /></span>
+              )}
             </div>
 
             <div className="card relative p-2">

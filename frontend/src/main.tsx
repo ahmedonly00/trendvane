@@ -14,6 +14,7 @@ import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordPages'
 import { RegisterPage } from './pages/RegisterPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { AdminPage } from './pages/AdminPage'
+import { NotFoundPage } from './pages/NotFoundPage'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })
 
@@ -48,7 +49,7 @@ const router = createBrowserRouter([
       { path: 'trading', element: <TradingPage /> },
       { path: 'settings', element: <SettingsPage /> },
       { path: 'admin', element: <AdminPage /> },
-      { path: '*', element: <p className="text-slate-400">Coming soon.</p> },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
 ])
