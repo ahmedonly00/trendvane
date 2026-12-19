@@ -49,6 +49,13 @@ cd e2e && npm install && npm test            # browser checks against the runnin
 ```
 The browser checks use the installed Microsoft Edge; set `BROWSER_PATH` for another Chromium browser and `BASE_URL` for another address. They use the real data feeds and, with a key, the real Claude API (a fraction of a cent per analysis). The analysis check waits a minute between Twelve Data instruments because the free plan allows 8 requests per minute.
 
+### API contract
+`docs/api/openapi.json` describes the backend API; `frontend/src/api/schema.d.ts` is generated from it, and `frontend/src/api/contract.ts` checks the frontend's types against it at compile time.
+- Changed the API? `bash scripts/test-summary.sh` rewrites `docs/api/openapi.json` and fails once (`OpenApiContractTest`). Commit the file, then run `cd frontend && npm run api:types` and commit `schema.d.ts`.
+- A frontend type that no longer matches the backend fails `tsc`, naming the field.
+
+CI runs the backend job only when `backend/` or `docs/api/` changed, and the frontend job only for `frontend/` or `docs/api/`; a change to the workflow runs both. Skipped jobs count as passed.
+
 ## Layout
 | Path | Contents |
 |---|---|

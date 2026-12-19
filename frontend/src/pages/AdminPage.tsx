@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api, ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 
-interface AdminUser {
+export interface AdminUser {
   email: string
   displayName: string
   role: string
@@ -13,7 +13,7 @@ interface AdminUser {
   accountStatus: string | null
 }
 
-interface AdminUsers {
+export interface AdminUsers {
   total: number
   page: number
   size: number

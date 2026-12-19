@@ -8,7 +8,33 @@ permissions:
   contents: read
 
 jobs:
+  # Decides which jobs a change needs. Skipped jobs report success, so required checks still pass.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.diff.outputs.backend }}
+      frontend: ${{ steps.diff.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            files="all"   # new branch or unknown base: run everything
+          else
+            files=$(git diff --name-only "$BASE" "$GITHUB_SHA")
+          fi
+          echo "$files"
+          any() { [ "$files" = all ] || echo "$files" | grep -qE "$1"; }
+          # docs/api is the shared contract; ci.yml changes rerun everything
+          any '^(backend/|docs/api/|\.github/workflows/)' && echo backend=true >> "$GITHUB_OUTPUT" || echo backend=false >> "$GITHUB_OUTPUT"
+          any '^(frontend/|docs/api/|\.github/workflows/)' && echo frontend=true >> "$GITHUB_OUTPUT" || echo frontend=false >> "$GITHUB_OUTPUT"
+
   backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: backend } }
     steps:
@@ -22,6 +48,8 @@ jobs:
         with: { name: surefire-reports, path: backend/target/surefire-reports }
 
   frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
     steps:
@@ -29,13 +57,17 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '24', cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci --no-audit --no-fund
+      - name: API types match the committed OpenAPI contract
+        run: npm run api:types && git diff --exit-code src/api/schema.d.ts
       - run: npm run lint
       - run: npm test
       - run: npm run build
 
   images:
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    needs: [changes, backend, frontend]
+    # run when either side changed and neither failed (a skipped side is fine)
+    if: ${{ !failure() && !cancelled() && (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true') }}
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t trendvane-backend ./backend

@@ -4,3 +4,5 @@ trendvane:
   admin-emails: admin@example.com
   trading:
     jobs-enabled: false
+springdoc:
+  writer-with-order-by-keys: true   # stable key order for the committed docs/api/openapi.json
