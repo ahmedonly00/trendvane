@@ -272,7 +272,7 @@ export function TradingPage() {
       </div>
       <ResetAccount startingBalance={a?.startingBalance} currency={a?.currency} />
       {/* phones: ticket, then positions, then risk controls; desktop: ticket and risk on the left, positions on the right */}
-      <div className="grid gap-4 lg:grid-cols-[360px_1fr] lg:grid-rows-[auto_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[22.5rem_1fr] lg:grid-rows-[auto_1fr]">
         <div className="lg:col-start-1"><OrderTicket key={prefill?.analysisId ?? 'manual'} prefill={prefill} /></div>
         <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <Panel title="Open positions"><PositionsTable rows={open.data} loading={open.isLoading} open /></Panel>

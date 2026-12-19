@@ -53,7 +53,7 @@ export function MarketsPage() {
   const runAnalysis = () => analyze.mutate({ symbol, timeframe: tf }, { onSuccess: setAnalysis })
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[230px_minmax(0,1fr)] xl:grid-cols-[230px_minmax(0,1fr)_360px]">
+    <div className="grid gap-4 lg:grid-cols-[14.5rem_minmax(0,1fr)] xl:grid-cols-[14.5rem_minmax(0,1fr)_22.5rem]">
       {/* market list */}
       <aside className="card hidden self-start p-3 lg:block">
         <input className="input" placeholder="Search markets" aria-label="Search markets" value={filter} onChange={(e) => setFilter(e.target.value)} />

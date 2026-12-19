@@ -16,6 +16,9 @@ export interface ChartLine { price: number; color: string; title: string }
 export const line = (times: number[], values: (number | null)[] | undefined) =>
   (values ?? []).flatMap((v, i) => (v == null ? [] : [{ time: times[i] as UTCTimestamp, value: v }]))
 
+// the chart draws in px; follow the page's rem scale so axis labels stay readable on 4K
+const labelPx = () => Math.round((parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) * 0.75)
+
 export function PriceChart({ candles, indicators, precision, overlays, lines = [] }: {
   candles: CandleDto[]
   indicators?: IndicatorsDto
@@ -30,14 +33,19 @@ export function PriceChart({ candles, indicators, precision, overlays, lines = [
   useEffect(() => {
     const chart = createChart(el.current!, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: '#94a3b8', attributionLogo: true },
+      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: '#94a3b8', attributionLogo: true,
+        fontSize: labelPx() },
       grid: { vertLines: { color: '#1c1c24' }, horzLines: { color: '#1c1c24' } },
       timeScale: { timeVisible: true, secondsVisible: false },
       rightPriceScale: { borderColor: '#334155' },
     })
     chartRef.current = chart
     fitted.current = false
+    // moving the window to another monitor can change the root size
+    const onResize = () => chart.applyOptions({ layout: { fontSize: labelPx() } })
+    window.addEventListener('resize', onResize)
     return () => {
+      window.removeEventListener('resize', onResize)
       chart.remove()
       chartRef.current = null
     }
@@ -100,5 +108,5 @@ export function PriceChart({ candles, indicators, precision, overlays, lines = [
     }
   }, [candles, indicators, precision, overlays, lines])
 
-  return <div ref={el} className="h-[560px] w-full" data-testid="price-chart" />
+  return <div ref={el} className="h-[clamp(22rem,62vh,60rem)] w-full" data-testid="price-chart" />
 }
