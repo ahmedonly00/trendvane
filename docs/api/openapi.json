@@ -1,0 +1,1626 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "OpenAPI definition",
+    "version" : "v0"
+  },
+  "paths" : {
+    "/api/v1/admin/reconcile" : {
+      "post" : {
+        "operationId" : "reconcile",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "array",
+                    "items" : {
+                      "type" : "string"
+                    }
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-admin-controller" ]
+      }
+    },
+    "/api/v1/admin/trading-halt" : {
+      "get" : {
+        "operationId" : "halted",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "boolean"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-admin-controller" ]
+      },
+      "put" : {
+        "operationId" : "halt",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Halt"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "boolean"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-admin-controller" ]
+      }
+    },
+    "/api/v1/admin/users" : {
+      "get" : {
+        "operationId" : "users",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUsers"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-admin-controller" ]
+      }
+    },
+    "/api/v1/analyses" : {
+      "get" : {
+        "operationId" : "list",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "symbol",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AnalysisDto"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "analysis-controller" ]
+      },
+      "post" : {
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AnalysisDto"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "analysis-controller" ]
+      }
+    },
+    "/api/v1/analyses/{id}" : {
+      "get" : {
+        "operationId" : "get",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AnalysisDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "analysis-controller" ]
+      }
+    },
+    "/api/v1/auth/login" : {
+      "post" : {
+        "operationId" : "login",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TokenResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/logout" : {
+      "post" : {
+        "operationId" : "logout",
+        "parameters" : [ {
+          "in" : "cookie",
+          "name" : "tv_refresh",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/password/forgot" : {
+      "post" : {
+        "operationId" : "forgot",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ForgotRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/password/reset" : {
+      "post" : {
+        "operationId" : "reset",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResetRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/refresh" : {
+      "post" : {
+        "operationId" : "refresh",
+        "parameters" : [ {
+          "in" : "cookie",
+          "name" : "tv_refresh",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TokenResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/auth/register" : {
+      "post" : {
+        "operationId" : "register",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "string",
+                    "format" : "uuid"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/instruments" : {
+      "get" : {
+        "operationId" : "list_2",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Instrument"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "instrument-controller" ]
+      }
+    },
+    "/api/v1/instruments/{symbol}/candles" : {
+      "get" : {
+        "operationId" : "candles",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "symbol",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tf",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "H1"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 300
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SeriesDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "market-data-controller" ]
+      }
+    },
+    "/api/v1/instruments/{symbol}/indicators" : {
+      "get" : {
+        "operationId" : "indicators",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "symbol",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tf",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "H1"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 300
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IndicatorsDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "indicator-controller" ]
+      }
+    },
+    "/api/v1/instruments/{symbol}/quote" : {
+      "get" : {
+        "operationId" : "quote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "symbol",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/QuoteDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "market-data-controller" ]
+      }
+    },
+    "/api/v1/market/status" : {
+      "get" : {
+        "operationId" : "status",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : { }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "market-data-controller" ]
+      }
+    },
+    "/api/v1/me" : {
+      "get" : {
+        "operationId" : "me",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Me"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "me-controller" ]
+      },
+      "patch" : {
+        "operationId" : "update",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateMe"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Me"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "me-controller" ]
+      }
+    },
+    "/api/v1/trading/account" : {
+      "get" : {
+        "operationId" : "account",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-controller" ]
+      }
+    },
+    "/api/v1/trading/account/reset" : {
+      "post" : {
+        "operationId" : "resetAccount",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-controller" ]
+      }
+    },
+    "/api/v1/trading/kill-switch" : {
+      "post" : {
+        "operationId" : "killSwitch",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/KillSwitch"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/KillSwitchResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-controller" ]
+      }
+    },
+    "/api/v1/trading/orders" : {
+      "get" : {
+        "operationId" : "orders",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/OrderDto"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-controller" ]
+      },
+      "post" : {
+        "operationId" : "place",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlaceOrder"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-controller" ]
+      }
+    },
+    "/api/v1/trading/position-size" : {
+      "get" : {
+        "operationId" : "positionSize",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "symbol",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "side",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "stopLoss",
+          "required" : true,
+          "schema" : {
+            "type" : "number"
+          }
+        }, {
+          "in" : "query",
+          "name" : "riskPct",
+          "required" : false,
+          "schema" : {
+            "type" : "number"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Size"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-controller" ]
+      }
+    },
+    "/api/v1/trading/positions" : {
+      "get" : {
+        "operationId" : "positions",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "OPEN"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/PositionDto"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-controller" ]
+      }
+    },
+    "/api/v1/trading/positions/{id}/close" : {
+      "post" : {
+        "operationId" : "close",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PositionDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-controller" ]
+      }
+    },
+    "/api/v1/trading/risk-profile" : {
+      "get" : {
+        "operationId" : "riskProfile",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RiskProfile"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-controller" ]
+      },
+      "put" : {
+        "operationId" : "updateRiskProfile",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RiskLimits"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RiskProfile"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-controller" ]
+      }
+    },
+    "/api/v1/watchlist" : {
+      "get" : {
+        "operationId" : "list_1",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Item"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "watchlist-controller" ]
+      }
+    },
+    "/api/v1/watchlist/{symbol}" : {
+      "delete" : {
+        "operationId" : "remove",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "symbol",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "watchlist-controller" ]
+      },
+      "put" : {
+        "operationId" : "add",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "symbol",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "watchlist-controller" ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "AccountDto" : {
+        "type" : "object",
+        "properties" : {
+          "balance" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "equity" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "killSwitch" : {
+            "type" : "boolean"
+          },
+          "mode" : {
+            "type" : "string"
+          },
+          "openPositions" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "priceStale" : {
+            "type" : "boolean"
+          },
+          "startingBalance" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "tradingHalted" : {
+            "type" : "boolean"
+          },
+          "unrealisedPnl" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AdminUser" : {
+        "type" : "object",
+        "properties" : {
+          "accountStatus" : {
+            "type" : "string"
+          },
+          "balance" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "openPositions" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "role" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AdminUsers" : {
+        "type" : "object",
+        "properties" : {
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "users" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AdminUser"
+            }
+          }
+        }
+      },
+      "AnalysisDto" : {
+        "type" : "object",
+        "properties" : {
+          "confluenceScore" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "dataAsOf" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "dataSource" : {
+            "type" : "string"
+          },
+          "direction" : {
+            "type" : "string"
+          },
+          "disclaimer" : {
+            "type" : "string"
+          },
+          "engineVersion" : {
+            "type" : "string"
+          },
+          "entry" : {
+            "type" : "string"
+          },
+          "facts" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "htfTimeframe" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "interpretation" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "interpretationSource" : {
+            "type" : "string"
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "promptVersion" : {
+            "type" : "string"
+          },
+          "riskReward" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "stopLoss" : {
+            "type" : "string"
+          },
+          "symbol" : {
+            "type" : "string"
+          },
+          "takeProfit1" : {
+            "type" : "string"
+          },
+          "takeProfit2" : {
+            "type" : "string"
+          },
+          "timeframe" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CandleDto" : {
+        "type" : "object",
+        "properties" : {
+          "c" : {
+            "type" : "string"
+          },
+          "complete" : {
+            "type" : "boolean"
+          },
+          "h" : {
+            "type" : "string"
+          },
+          "l" : {
+            "type" : "string"
+          },
+          "o" : {
+            "type" : "string"
+          },
+          "t" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "v" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CreateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "symbol" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "timeframe" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "symbol", "timeframe" ]
+      },
+      "ForgotRequest" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "email" ]
+      },
+      "Halt" : {
+        "type" : "object",
+        "properties" : {
+          "halted" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "IndicatorsDto" : {
+        "type" : "object",
+        "properties" : {
+          "dataStatus" : {
+            "type" : "string",
+            "enum" : [ "LIVE", "STALE", "UNAVAILABLE" ]
+          },
+          "series" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "array",
+              "items" : {
+                "type" : "number",
+                "format" : "double"
+              }
+            }
+          },
+          "symbol" : {
+            "type" : "string"
+          },
+          "timeframe" : {
+            "type" : "string"
+          },
+          "times" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        }
+      },
+      "Instrument" : {
+        "type" : "object",
+        "properties" : {
+          "assetClass" : {
+            "type" : "string"
+          },
+          "contractSize" : {
+            "type" : "number"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "lotStep" : {
+            "type" : "number"
+          },
+          "maxLot" : {
+            "type" : "number"
+          },
+          "minLot" : {
+            "type" : "number"
+          },
+          "pipSize" : {
+            "type" : "number"
+          },
+          "pricePrecision" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "provider" : {
+            "type" : "string"
+          },
+          "providerSymbol" : {
+            "type" : "string"
+          },
+          "quoteCurrency" : {
+            "type" : "string"
+          },
+          "symbol" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Item" : {
+        "type" : "object",
+        "properties" : {
+          "asOf" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "ask" : {
+            "type" : "string"
+          },
+          "assetClass" : {
+            "type" : "string"
+          },
+          "bid" : {
+            "type" : "string"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "pricePrecision" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "symbol" : {
+            "type" : "string"
+          }
+        }
+      },
+      "JsonNode" : { },
+      "KillSwitch" : {
+        "type" : "object",
+        "properties" : {
+          "closePositions" : {
+            "type" : "boolean"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "enabled" ]
+      },
+      "KillSwitchResult" : {
+        "type" : "object",
+        "properties" : {
+          "closed" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "killSwitch" : {
+            "type" : "boolean"
+          },
+          "notClosed" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "LoginRequest" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "minLength" : 1
+          },
+          "password" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "email", "password" ]
+      },
+      "Me" : {
+        "type" : "object",
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "timezone" : {
+            "type" : "string"
+          }
+        }
+      },
+      "OrderDto" : {
+        "type" : "object",
+        "properties" : {
+          "analysisId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "fillPrice" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "mode" : {
+            "type" : "string"
+          },
+          "positionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "rejectCode" : {
+            "type" : "string"
+          },
+          "rejectDetail" : {
+            "type" : "string"
+          },
+          "side" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "stopLoss" : {
+            "type" : "string"
+          },
+          "symbol" : {
+            "type" : "string"
+          },
+          "takeProfit" : {
+            "type" : "string"
+          },
+          "volume" : {
+            "type" : "string"
+          }
+        }
+      },
+      "PlaceOrder" : {
+        "type" : "object",
+        "properties" : {
+          "analysisId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "side" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "stopLoss" : {
+            "type" : "number",
+            "exclusiveMinimum" : 0
+          },
+          "symbol" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "takeProfit" : {
+            "type" : "number",
+            "exclusiveMinimum" : 0
+          },
+          "volume" : {
+            "type" : "number",
+            "exclusiveMinimum" : 0
+          }
+        },
+        "required" : [ "side", "stopLoss", "symbol", "volume" ]
+      },
+      "PositionDto" : {
+        "type" : "object",
+        "properties" : {
+          "closePrice" : {
+            "type" : "string"
+          },
+          "closeReason" : {
+            "type" : "string"
+          },
+          "closedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "currentPrice" : {
+            "type" : "string"
+          },
+          "entryPrice" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "openedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "priceStale" : {
+            "type" : "boolean"
+          },
+          "realisedPnl" : {
+            "type" : "string"
+          },
+          "side" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "stopLoss" : {
+            "type" : "string"
+          },
+          "symbol" : {
+            "type" : "string"
+          },
+          "takeProfit" : {
+            "type" : "string"
+          },
+          "unrealisedPnl" : {
+            "type" : "string"
+          },
+          "volume" : {
+            "type" : "string"
+          }
+        }
+      },
+      "QuoteDto" : {
+        "type" : "object",
+        "properties" : {
+          "asOf" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "ask" : {
+            "type" : "string"
+          },
+          "bid" : {
+            "type" : "string"
+          },
+          "dataStatus" : {
+            "type" : "string",
+            "enum" : [ "LIVE", "STALE", "UNAVAILABLE" ]
+          },
+          "dayChangePct" : {
+            "type" : "string"
+          },
+          "mid" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "spread" : {
+            "type" : "string"
+          },
+          "spreadSimulated" : {
+            "type" : "boolean"
+          },
+          "symbol" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RegisterRequest" : {
+        "type" : "object",
+        "properties" : {
+          "displayName" : {
+            "type" : "string",
+            "maxLength" : 60,
+            "minLength" : 0
+          },
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "maxLength" : 254,
+            "minLength" : 0
+          },
+          "password" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 10
+          }
+        },
+        "required" : [ "displayName", "email", "password" ]
+      },
+      "ResetRequest" : {
+        "type" : "object",
+        "properties" : {
+          "newPassword" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 10
+          },
+          "token" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "newPassword", "token" ]
+      },
+      "RiskLimits" : {
+        "type" : "object",
+        "properties" : {
+          "maxDailyLossPct" : {
+            "type" : "number",
+            "maximum" : 50,
+            "minimum" : 0.5
+          },
+          "maxExposurePctPerInstrument" : {
+            "type" : "number",
+            "maximum" : 100,
+            "minimum" : 1
+          },
+          "maxLot" : {
+            "type" : "number",
+            "maximum" : 50,
+            "minimum" : 0.01
+          },
+          "maxOpenPositions" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 50,
+            "minimum" : 1
+          },
+          "maxRiskPctPerTrade" : {
+            "type" : "number",
+            "maximum" : 5,
+            "minimum" : 0.01
+          }
+        },
+        "required" : [ "maxDailyLossPct", "maxExposurePctPerInstrument", "maxLot", "maxOpenPositions", "maxRiskPctPerTrade" ]
+      },
+      "RiskProfile" : {
+        "type" : "object",
+        "properties" : {
+          "killSwitch" : {
+            "type" : "boolean"
+          },
+          "maxDailyLossPct" : {
+            "type" : "number"
+          },
+          "maxExposurePctPerInstrument" : {
+            "type" : "number"
+          },
+          "maxLot" : {
+            "type" : "number"
+          },
+          "maxOpenPositions" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxRiskPctPerTrade" : {
+            "type" : "number"
+          }
+        }
+      },
+      "SeriesDto" : {
+        "type" : "object",
+        "properties" : {
+          "asOf" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "candles" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CandleDto"
+            }
+          },
+          "dataStatus" : {
+            "type" : "string",
+            "enum" : [ "LIVE", "STALE", "UNAVAILABLE" ]
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "symbol" : {
+            "type" : "string"
+          },
+          "timeframe" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Size" : {
+        "type" : "object",
+        "properties" : {
+          "entry" : {
+            "type" : "string"
+          },
+          "limitedBy" : {
+            "type" : "string"
+          },
+          "maxRiskUsd" : {
+            "type" : "string"
+          },
+          "riskPerLotUsd" : {
+            "type" : "string"
+          },
+          "riskUsd" : {
+            "type" : "string"
+          },
+          "stopDistance" : {
+            "type" : "string"
+          },
+          "volume" : {
+            "type" : "string"
+          }
+        }
+      },
+      "TokenResponse" : {
+        "type" : "object",
+        "properties" : {
+          "accessToken" : {
+            "type" : "string"
+          },
+          "expiresIn" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "user" : {
+            "$ref" : "#/components/schemas/Me"
+          }
+        }
+      },
+      "UpdateMe" : {
+        "type" : "object",
+        "properties" : {
+          "displayName" : {
+            "type" : "string",
+            "maxLength" : 60,
+            "minLength" : 1
+          },
+          "timezone" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          }
+        }
+      }
+    }
+  }
+}

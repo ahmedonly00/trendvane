@@ -2,23 +2,7 @@ import { useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-
-interface AdminUser {
-  email: string
-  displayName: string
-  role: string
-  createdAt: string
-  balance: string | null
-  openPositions: number
-  accountStatus: string | null
-}
-
-interface AdminUsers {
-  total: number
-  page: number
-  size: number
-  users: AdminUser[]
-}
+import type { AdminUsers } from '../api/admin'
 
 export function AdminPage() {
   const { user } = useAuth()
