@@ -8,11 +8,16 @@ export function AnalysesPage() {
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold text-white">Analyses</h1>
       {list.isLoading && <p className="text-sm text-slate-400">Loading…</p>}
+      {list.isError && <p role="alert" className="text-sm text-rose-300">Could not load your analyses.</p>}
       {list.data?.length === 0 && (
-        <p className="text-sm text-slate-400">No analyses yet. Open <Link className="text-accent underline" to="/markets">Markets</Link> and press Analyse.</p>
+        <div className="card p-8 text-center">
+          <p className="font-medium text-white">No analyses yet</p>
+          <p className="mt-1 text-sm text-slate-400">Pick a market and press Analyse to get your first AI explanation.</p>
+          <Link className="btn-primary mt-4 inline-block" to="/markets">Open Markets</Link>
+        </div>
       )}
-      <div className="card divide-y divide-edge">
-        {list.data?.map((a) => (
+      {!!list.data?.length && <div className="card divide-y divide-edge">
+        {list.data.map((a) => (
           <Link key={a.id} to={`/analyses/${a.id}`} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm hover:bg-edge/40">
             <span className="w-20 font-medium text-white">{a.symbol}</span>
             <span className="w-10 text-slate-400">{a.timeframe}</span>
@@ -23,7 +28,7 @@ export function AnalysesPage() {
             <span className="ml-auto text-xs text-slate-500">{new Date(a.createdAt).toLocaleString()}</span>
           </Link>
         ))}
-      </div>
+      </div>}
     </div>
   )
 }

@@ -8,6 +8,8 @@ import {
   type Order, type OrderTicketPrefill, type Position, type PositionSize, type RiskLimits,
 } from '../api/trading'
 import { DataBadge } from '../components/DataBadge'
+import { Panel, Stat } from '../components/Card'
+import { money, trend } from '../lib/format'
 import { FormError } from '../components/FormField'
 
 const LIMIT = { RISK: 'max risk per trade', MAX_LOT: 'max lots', EXPOSURE: 'exposure limit' } as const
@@ -86,7 +88,8 @@ function OrderTicket({ prefill }: { prefill?: OrderTicketPrefill }) {
           <input className="input" inputMode="decimal" value={volume} onChange={(e) => edit(setVolume)(e.target.value)} required />
         </label>
         <label className="text-sm"><span className="label">Stop loss</span>
-          <input className="input" inputMode="decimal" value={stopLoss} onChange={(e) => edit(setStopLoss)(e.target.value)} required />
+          <input className="input" inputMode="decimal" value={stopLoss} onChange={(e) => edit(setStopLoss)(e.target.value)} required
+            placeholder={quote.data?.bid ? `${side === 'BUY' ? 'below' : 'above'} ${(+(side === 'BUY' ? quote.data.ask : quote.data.bid)!).toFixed(precision)}` : undefined} />
         </label>
         <label className="col-span-2 text-sm"><span className="label">Take profit (optional)</span>
           <input className="input" inputMode="decimal" value={takeProfit} onChange={(e) => edit(setTakeProfit)(e.target.value)} />
@@ -106,7 +109,7 @@ function OrderTicket({ prefill }: { prefill?: OrderTicketPrefill }) {
       </div>
       {inst && <p className="text-xs text-slate-500">Lot = {inst.symbol === 'BTCUSD' || inst.symbol === 'ETHUSD' ? '1 coin' : 'standard contract'}. Stop loss is required.</p>}
       {quote.data?.spreadSimulated && <p className="text-xs text-amber-300">Spread is simulated: the data plan gives a last price only, so fills use that price ± a fixed spread.</p>}
-      {err && <FormError message={`${err.code}: ${err.message}`} />}
+      {err && <FormError message={err.message} />}
       {result && <p role="status" className="text-sm text-emerald-300">{result}</p>}
       <button className="btn-primary w-full" disabled={submit.isPending || quote.data?.dataStatus !== 'LIVE'}>
         {quote.data && quote.data.dataStatus !== 'LIVE' ? 'No live price' : submit.isPending ? 'Placing…' : `Place simulated ${side}`}
@@ -121,7 +124,7 @@ function PositionsTable({ rows, open }: { rows: Position[]; open: boolean }) {
     mutationFn: (id: string) => api<Position>(`/trading/positions/${id}/close`, { method: 'POST' }),
     onSettled: invalidate,
   })
-  if (rows.length === 0) return <p className="px-4 py-3 text-sm text-slate-500">{open ? 'No open positions.' : 'No closed positions yet.'}</p>
+  if (rows.length === 0) return <p className="px-5 py-6 text-sm text-slate-400">{open ? 'No open positions.' : 'No closed positions yet.'}</p>
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[36rem] whitespace-nowrap text-sm [&_td]:pr-3 [&_th]:pr-3">
@@ -211,20 +214,28 @@ function RiskPanel() {
   )
 }
 
-function ResetAccount() {
+function ResetAccount({ startingBalance, currency = 'USD' }: { startingBalance?: string; currency?: string }) {
   const invalidate = useInvalidateTrading()
+  const [confirming, setConfirming] = useState(false)
   const reset = useMutation({
     mutationFn: () => api('/trading/account/reset', { method: 'POST' }),
     onSettled: invalidate,
   })
-  const onClick = () => {
-    if (window.confirm('Start a new paper account with 10,000.00 USD? Closed positions start over; your order log is kept.')) reset.mutate()
-  }
   return (
     <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
       {reset.isSuccess && <span role="status" className="text-emerald-300">New paper account started.</span>}
       {reset.error instanceof ApiError && <span role="alert" className="text-rose-300">{reset.error.message}</span>}
-      <button className="btn-ghost text-xs" disabled={reset.isPending} onClick={onClick}>Reset paper account</button>
+      {confirming ? (
+        <div role="group" aria-label="Confirm reset" className="flex flex-wrap items-center gap-2 rounded-lg bg-edge/60 px-3 py-2">
+          <span className="text-slate-200">
+            Start over with {startingBalance ? money(startingBalance, currency) : 'a fresh balance'}? Closed positions are cleared; your order log is kept.
+          </span>
+          <button className="btn bg-rose-600 text-xs text-white hover:bg-rose-500" onClick={() => { setConfirming(false); reset.mutate() }}>Yes, reset</button>
+          <button className="btn-ghost text-xs" onClick={() => setConfirming(false)}>Cancel</button>
+        </div>
+      ) : (
+        <button className="btn-ghost text-xs" disabled={reset.isPending} onClick={() => { reset.reset(); setConfirming(true) }}>Reset paper account</button>
+      )}
     </div>
   )
 }
@@ -236,6 +247,7 @@ export function TradingPage() {
   const closed = usePositions('CLOSED')
   const orders = useOrders()
   const a = account.data
+  const pnl = trend(a?.unrealisedPnl)
   return (
     <div className="space-y-4">
       <div role="note" className="rounded-md bg-amber-500/15 px-4 py-2 text-center text-sm font-medium tracking-wide text-amber-200 ring-1 ring-amber-500/40">
@@ -243,42 +255,39 @@ export function TradingPage() {
       </div>
       {a?.tradingHalted && <p role="alert" className="rounded-md bg-rose-950 px-4 py-2 text-sm text-rose-200">Trading is halted platform-wide by an administrator.</p>}
       {a && a.status !== 'ACTIVE' && <p role="alert" className="rounded-md bg-rose-950 px-4 py-2 text-sm text-rose-200">Account is {a.status}: a ledger check failed. Orders are blocked until it is reviewed.</p>}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          ['Balance', a?.balance], ['Equity', a?.equity], ['Unrealised P&L', a?.unrealisedPnl], ['Open positions', a ? String(a.openPositions) : null],
-        ].map(([label, v]) => (
-          <div key={label} className="card p-4">
-            <p className="text-xs text-slate-400">{label}{label !== 'Open positions' ? ' (USD)' : ''}</p>
-            <p className={`font-mono text-lg ${label === 'Unrealised P&L' ? pnlClass(v ?? null) : 'text-white'}`}>{v ?? (a?.priceStale ? 'price stale' : '—')}</p>
-          </div>
-        ))}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat hero label="Equity" value={a?.equity ? money(a.equity, a.currency) : a?.priceStale ? 'price stale' : '—'}
+          sub={a ? `Balance ${money(a.balance, a.currency)}` : undefined} />
+        <Stat label="Unrealised P&L"
+          value={a?.unrealisedPnl != null ? <span className={pnl.cls}>{pnl.arrow} {money(a.unrealisedPnl, a.currency, true)}</span> : '—'}
+          sub="On open positions" />
+        <Stat label="Starting balance" value={a ? money(a.startingBalance, a.currency) : '—'} sub="Virtual funds" />
+        <Stat label="Open positions" value={a ? a.openPositions : '—'} />
       </div>
-      <ResetAccount />
-      <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
-        <div className="space-y-4">
-          <OrderTicket key={prefill?.analysisId ?? 'manual'} prefill={prefill} />
-          <RiskPanel />
-        </div>
-        <div className="min-w-0 space-y-4">
-          <section className="card"><h2 className="px-4 pt-3 font-medium text-white">Open positions</h2><PositionsTable rows={open.data ?? []} open /></section>
-          <section className="card"><h2 className="px-4 pt-3 font-medium text-white">Closed positions</h2><PositionsTable rows={closed.data ?? []} open={false} /></section>
-          <section className="card">
-            <h2 className="px-4 pt-3 font-medium text-white">Order log</h2>
+      <ResetAccount startingBalance={a?.startingBalance} currency={a?.currency} />
+      {/* phones: ticket, then positions, then risk controls; desktop: ticket and risk on the left, positions on the right */}
+      <div className="grid gap-4 lg:grid-cols-[360px_1fr] lg:grid-rows-[auto_1fr]">
+        <div className="lg:col-start-1"><OrderTicket key={prefill?.analysisId ?? 'manual'} prefill={prefill} /></div>
+        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <Panel title="Open positions"><PositionsTable rows={open.data ?? []} open /></Panel>
+          <Panel title="Closed positions"><PositionsTable rows={closed.data ?? []} open={false} /></Panel>
+          <Panel title="Order log">
             <ul className="divide-y divide-edge text-sm">
               {(orders.data ?? []).slice(0, 20).map((o) => (
-                <li key={o.id} className="flex flex-wrap gap-3 px-4 py-2">
+                <li key={o.id} className="flex flex-wrap gap-3 px-5 py-2.5">
                   <span className="text-slate-500">{new Date(o.createdAt).toLocaleTimeString()}</span>
                   <span className="text-white">{o.side} {o.volume} {o.symbol}</span>
                   {o.status === 'FILLED'
                     ? <span className="text-emerald-300">filled @ {o.fillPrice}</span>
-                    : <span className="text-rose-300" title={o.rejectDetail ?? ''}>rejected · {o.rejectCode}</span>}
+                    : <span className="text-rose-300">rejected{o.rejectDetail ? `: ${o.rejectDetail}` : ''}</span>}
                   {o.source === 'ANALYSIS' && <span className="text-xs text-sky-300">from analysis</span>}
                 </li>
               ))}
-              {orders.data?.length === 0 && <li className="px-4 py-3 text-slate-500">No orders yet.</li>}
+              {orders.data?.length === 0 && <li className="px-5 py-6 text-slate-400">No orders yet.</li>}
             </ul>
-          </section>
+          </Panel>
         </div>
+        <div className="self-start lg:col-start-1"><RiskPanel /></div>
       </div>
     </div>
   )
