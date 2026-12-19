@@ -116,6 +116,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/password/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/password/forgot": {
         parameters: {
             query?: never;
@@ -514,6 +530,10 @@ export interface components {
             t?: number;
             v?: string;
         };
+        ChangePasswordRequest: {
+            currentPassword: string;
+            newPassword: string;
+        };
         CreateRequest: {
             symbol: string;
             timeframe: string;
@@ -607,6 +627,33 @@ export interface components {
             symbol?: string;
             takeProfit?: string;
             volume?: string;
+        };
+        PagedAnalysisDto: {
+            items?: components["schemas"]["AnalysisDto"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PagedOrderDto: {
+            items?: components["schemas"]["OrderDto"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PagedPositionDto: {
+            items?: components["schemas"]["PositionDto"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
         };
         PlaceOrder: {
             /** Format: uuid */
@@ -814,6 +861,7 @@ export interface operations {
         parameters: {
             query?: {
                 symbol?: string;
+                page?: number;
             };
             header?: never;
             path?: never;
@@ -827,7 +875,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["AnalysisDto"][];
+                    "*/*": components["schemas"]["PagedAnalysisDto"];
                 };
             };
         };
@@ -919,6 +967,30 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TokenResponse"];
+                };
             };
         };
     };
@@ -1238,7 +1310,9 @@ export interface operations {
     };
     orders: {
         parameters: {
-            query?: never;
+            query?: {
+                page?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1251,7 +1325,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["OrderDto"][];
+                    "*/*": components["schemas"]["PagedOrderDto"];
                 };
             };
         };
@@ -1311,6 +1385,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: string;
+                page?: number;
             };
             header?: never;
             path?: never;
@@ -1324,7 +1399,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["PositionDto"][];
+                    "*/*": components["schemas"]["PagedPositionDto"];
                 };
             };
         };

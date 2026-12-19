@@ -75,13 +75,13 @@ class CrossTenantTest {
     @Test
     void ordersPositionsAndAccountArePrivate() throws Exception {
         String pos = openAlicePosition();
-        mvc.perform(get("/api/v1/trading/positions").header("Authorization", bob)).andExpect(jsonPath("$.length()").value(0));
-        mvc.perform(get("/api/v1/trading/orders").header("Authorization", bob)).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/v1/trading/positions").header("Authorization", bob)).andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get("/api/v1/trading/orders").header("Authorization", bob)).andExpect(jsonPath("$.items.length()").value(0));
         mvc.perform(get("/api/v1/trading/account").header("Authorization", bob)).andExpect(jsonPath("$.balance").value("10000.00"));
 
         mvc.perform(post("/api/v1/trading/positions/" + pos + "/close").header("Authorization", bob)).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/trading/positions").header("Authorization", alice))
-            .andExpect(jsonPath("$[0].id").value(pos)).andExpect(jsonPath("$[0].status").value("OPEN"));
+            .andExpect(jsonPath("$.items[0].id").value(pos)).andExpect(jsonPath("$.items[0].status").value("OPEN"));
     }
 
     @Test
@@ -90,8 +90,8 @@ class CrossTenantTest {
         mvc.perform(post("/api/v1/trading/orders").header("Authorization", bob).header("Idempotency-Key", "x1")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"symbol\":\"BTCUSD\",\"side\":\"BUY\",\"volume\":1,\"stopLoss\":98.00}"))
             .andExpect(status().isCreated());
-        mvc.perform(get("/api/v1/trading/positions").header("Authorization", bob)).andExpect(jsonPath("$.length()").value(1));
-        mvc.perform(get("/api/v1/trading/positions").header("Authorization", alice)).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/v1/trading/positions").header("Authorization", bob)).andExpect(jsonPath("$.items.length()").value(1));
+        mvc.perform(get("/api/v1/trading/positions").header("Authorization", alice)).andExpect(jsonPath("$.items.length()").value(1));
     }
 
     @Test
@@ -106,7 +106,7 @@ class CrossTenantTest {
 
         assertThat(call(get("/api/v1/trading/risk-profile"), alice)).isEqualTo(aliceProfile);
         mvc.perform(get("/api/v1/trading/positions").header("Authorization", alice))
-            .andExpect(jsonPath("$[0].id").value(pos)).andExpect(jsonPath("$[0].status").value("OPEN"));
+            .andExpect(jsonPath("$.items[0].id").value(pos)).andExpect(jsonPath("$.items[0].status").value("OPEN"));
     }
 
     @Test

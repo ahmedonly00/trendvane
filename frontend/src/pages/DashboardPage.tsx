@@ -79,9 +79,9 @@ export function DashboardPage() {
 
         <div className="space-y-6">
           <Panel title="Latest AI analyses" action={seeAll('/analyses')}>
-            {analyses.data?.length === 0 && empty(<>No analyses yet. Pick a market and press Analyse.</>)}
+            {analyses.data?.items.length === 0 && empty(<>No analyses yet. Pick a market and press Analyse.</>)}
             <ul className="divide-y divide-edge">
-              {analyses.data?.slice(0, 4).map((x) => (
+              {analyses.data?.items.slice(0, 4).map((x) => (
                 <li key={x.id}>
                   <Link to={`/analyses/${x.id}`} className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-edge/40">
                     <span className="flex-1">
@@ -98,9 +98,9 @@ export function DashboardPage() {
           </Panel>
 
           <Panel title="Open positions" action={seeAll('/trading')}>
-            {positions.data?.length === 0 && empty('No open positions.')}
+            {positions.data?.items.length === 0 && empty('No open positions.')}
             <ul className="divide-y divide-edge">
-              {positions.data?.slice(0, 5).map((p) => {
+              {positions.data?.items.slice(0, 5).map((p) => {
                 const t = trend(p.unrealisedPnl)
                 return (
                   <li key={p.id} className="flex items-center gap-3 px-5 py-3 text-sm">

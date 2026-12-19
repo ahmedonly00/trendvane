@@ -6,6 +6,7 @@ import com.trendvane.instrument.InstrumentService;
 import com.trendvane.marketdata.MarketDataService;
 import com.trendvane.marketdata.Quote;
 import com.trendvane.marketdata.Timeframe;
+import com.trendvane.shared.Paged;
 import com.trendvane.shared.ApiException;
 import com.trendvane.technical.Indicators;
 import java.math.BigDecimal;
@@ -275,11 +276,17 @@ public class TradingService {
         return Optional.of(orderDto(rows.getFirst()));
     }
 
-    public List<OrderDto> orders(UUID userId) {
-        return jdbc.queryForList("""
+    public static final int PAGE_SIZE = 20;
+
+    /** Every order of the user, across account resets, newest first. */
+    public Paged<OrderDto> orders(UUID userId, int page) {
+        long total = jdbc.queryForObject("SELECT count(*) FROM orders WHERE user_id = ?", Long.class, userId);
+        List<OrderDto> items = jdbc.queryForList("""
             SELECT o.*, f.price AS fill_price, p.id AS position_id FROM orders o
             LEFT JOIN fills f ON f.order_id = o.id LEFT JOIN positions p ON p.open_order_id = o.id
-            WHERE o.user_id = ? ORDER BY o.created_at DESC LIMIT 100""", userId).stream().map(this::orderDto).toList();
+            WHERE o.user_id = ? ORDER BY o.created_at DESC, o.id LIMIT ? OFFSET ?""",
+            userId, PAGE_SIZE, Paged.offset(page, PAGE_SIZE)).stream().map(this::orderDto).toList();
+        return new Paged<>(total, Math.max(page, 0), PAGE_SIZE, items);
     }
 
     private OrderDto orderDto(Map<String, Object> r) {
@@ -293,12 +300,17 @@ public class TradingService {
 
     // ------------------------------------------------------------------ positions
 
+    /** Positions of the current account: open ones newest-opened first, closed ones newest-closed first. */
     @Transactional
-    public List<PositionDto> positions(UUID userId, String status) {
+    public Paged<PositionDto> positions(UUID userId, String status, int page) {
         UUID accountId = ensureAccount(userId);
-        String st = "CLOSED".equalsIgnoreCase(status) ? "CLOSED" : "OPEN";
-        return jdbc.queryForList("SELECT * FROM positions WHERE account_id = ? AND status = ? ORDER BY opened_at DESC LIMIT 100",
-            accountId, st).stream().map(this::positionDto).toList();
+        boolean closed = "CLOSED".equalsIgnoreCase(status);
+        String st = closed ? "CLOSED" : "OPEN";
+        long total = jdbc.queryForObject("SELECT count(*) FROM positions WHERE account_id = ? AND status = ?", Long.class, accountId, st);
+        List<PositionDto> items = jdbc.queryForList("SELECT * FROM positions WHERE account_id = ? AND status = ? ORDER BY "
+                + (closed ? "closed_at" : "opened_at") + " DESC, id LIMIT ? OFFSET ?",
+            accountId, st, PAGE_SIZE, Paged.offset(page, PAGE_SIZE)).stream().map(this::positionDto).toList();
+        return new Paged<>(total, Math.max(page, 0), PAGE_SIZE, items);
     }
 
     private PositionDto positionDto(Map<String, Object> r) {
@@ -340,7 +352,8 @@ public class TradingService {
         BigDecimal price = markPrice(p, inst).orElseThrow(() -> new ApiException(HttpStatus.UNPROCESSABLE_CONTENT,
             "RISK_STALE_PRICE", "No fresh price available; the position was not closed."));
         if (!close(p, price, "MANUAL", userId)) throw new ApiException(HttpStatus.CONFLICT, "POSITION_CLOSED", "Position is already closed.");
-        return positions(userId, "CLOSED").stream().filter(x -> x.id().equals(positionId)).findFirst().orElseThrow();
+        // read it by id: searching a page of recent positions could miss an old one after it was already closed
+        return positionDto(jdbc.queryForMap("SELECT * FROM positions WHERE id = ?", positionId));
     }
 
     /** Books the close exactly once (the conditional UPDATE guards against a concurrent close). */

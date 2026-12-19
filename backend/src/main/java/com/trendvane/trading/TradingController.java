@@ -1,5 +1,6 @@
 package com.trendvane.trading;
 
+import com.trendvane.shared.Paged;
 import com.trendvane.shared.ApiException;
 import com.trendvane.shared.CurrentUser;
 import jakarta.validation.Valid;
@@ -83,13 +84,14 @@ class TradingController {
     }
 
     @GetMapping("/orders")
-    List<TradingService.OrderDto> orders() {
-        return trading.orders(CurrentUser.id());
+    Paged<TradingService.OrderDto> orders(@RequestParam(defaultValue = "0") int page) {
+        return trading.orders(CurrentUser.id(), page);
     }
 
     @GetMapping("/positions")
-    List<TradingService.PositionDto> positions(@RequestParam(defaultValue = "OPEN") String status) {
-        return trading.positions(CurrentUser.id(), status);
+    Paged<TradingService.PositionDto> positions(@RequestParam(defaultValue = "OPEN") String status,
+                                                @RequestParam(defaultValue = "0") int page) {
+        return trading.positions(CurrentUser.id(), status, page);
     }
 
     @PostMapping("/positions/{id}/close")

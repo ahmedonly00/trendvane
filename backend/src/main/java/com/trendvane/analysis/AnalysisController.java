@@ -1,5 +1,6 @@
 package com.trendvane.analysis;
 
+import com.trendvane.shared.Paged;
 import com.trendvane.shared.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -35,8 +36,9 @@ class AnalysisController {
     }
 
     @GetMapping
-    List<AnalysisService.AnalysisDto> list(@RequestParam(required = false) String symbol) {
-        return analyses.list(CurrentUser.id(), symbol);
+    Paged<AnalysisService.AnalysisDto> list(@RequestParam(required = false) String symbol,
+                                            @RequestParam(defaultValue = "0") int page) {
+        return analyses.list(CurrentUser.id(), symbol, page);
     }
 
     @GetMapping("/{id}")

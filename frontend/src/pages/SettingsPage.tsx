@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { api, ApiError, type Me } from '../api/client'
+import { api, ApiError, setAccessToken, type Me, type TokenResponse } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { Panel } from '../components/Card'
 import { FormError, FormField } from '../components/FormField'
@@ -24,6 +24,30 @@ export function SettingsPage() {
       setMsg('Saved')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save')
+    }
+  }
+
+  const [pw, setPw] = useState<{ ok?: string; error?: string; busy?: boolean }>({})
+
+  async function changePassword(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = e.currentTarget
+    const f = new FormData(form)
+    if (f.get('newPassword') !== f.get('confirmPassword')) {
+      setPw({ error: 'The new passwords do not match' })
+      return
+    }
+    setPw({ busy: true })
+    try {
+      const res = await api<TokenResponse>('/auth/password/change', {
+        method: 'POST', body: { currentPassword: f.get('currentPassword'), newPassword: f.get('newPassword') },
+      })
+      setAccessToken(res.accessToken) // the server signed out every session and opened a new one for this device
+      setUser(res.user)
+      form.reset()
+      setPw({ ok: 'Password changed. You were signed out on your other devices.' })
+    } catch (err) {
+      setPw({ error: err instanceof ApiError ? err.message : 'Could not change the password' })
     }
   }
 
@@ -61,7 +85,21 @@ export function SettingsPage() {
         <div className="space-y-3 p-5 text-sm">
           <p className="text-slate-400">Email</p>
           <p className="-mt-2 text-white">{user?.email}</p>
-          <p className="text-slate-400">To change your password we email you a secure link. Setting a new password signs you out on every device, including this one.</p>
+        </div>
+        <form onSubmit={changePassword} className="space-y-4 border-t border-edge p-5" aria-label="Change password">
+          <h3 className="text-sm font-medium text-white">Change password</h3>
+          <FormError message={pw.error} />
+          <FormField id="currentPassword" name="currentPassword" type="password" label="Current password" autoComplete="current-password" required />
+          <FormField id="newPassword" name="newPassword" type="password" label="New password" autoComplete="new-password" minLength={10} maxLength={128} required />
+          <FormField id="confirmPassword" name="confirmPassword" type="password" label="Repeat new password" autoComplete="new-password" minLength={10} maxLength={128} required />
+          <p className="text-xs text-slate-500">At least 10 characters. Changing it signs you out on your other devices; you stay signed in here.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button className="btn-primary" disabled={pw.busy}>{pw.busy ? 'Changing…' : 'Change password'}</button>
+            {pw.ok && <span role="status" className="text-sm text-emerald-300">{pw.ok}</span>}
+          </div>
+        </form>
+        <div className="space-y-3 border-t border-edge p-5 text-sm">
+          <p className="text-slate-400">Forgot your current password? We can email you a secure link instead. Using it signs you out on every device, including this one.</p>
           <div className="flex flex-wrap items-center gap-3">
             <button className="btn-ghost text-sm" disabled={mail === 'sending' || mail === 'sent'} onClick={sendReset}>
               Email me a password link

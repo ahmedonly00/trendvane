@@ -4,8 +4,9 @@
 // nullability and narrow unions, which the generated schema does not express.
 import type { AdminUser, AdminUsers } from './admin'
 import type { Analysis } from './analysis'
-import type { Me } from './client'
+import type { Me, TokenResponse } from './client'
 import type { CandleDto, IndicatorsDto, Instrument, QuoteDto, Series, WatchItem } from './market'
+import type { Paged } from './paged'
 import type { components } from './schema'
 import type { Account, Order, Position, PositionSize, RiskLimits } from './trading'
 
@@ -27,6 +28,10 @@ type Matches<M extends never> = M
 
 export type Contract = [
   Matches<Mismatch<Me, S['Me']>>,
+  Matches<Mismatch<TokenResponse, S['TokenResponse']>>, // login and password change
+  Matches<Mismatch<Paged<Analysis>, S['PagedAnalysisDto']>>,
+  Matches<Mismatch<Paged<Order>, S['PagedOrderDto']>>,
+  Matches<Mismatch<Paged<Position>, S['PagedPositionDto']>>,
   Matches<Mismatch<Instrument, S['Instrument']>>,
   Matches<Mismatch<CandleDto, S['CandleDto']>>,
   Matches<Mismatch<Series, S['SeriesDto']>>,

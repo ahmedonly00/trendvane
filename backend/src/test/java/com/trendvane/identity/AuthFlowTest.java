@@ -162,6 +162,49 @@ class AuthFlowTest {
         assertThat(login(email, "brand-new-password").getResponse().getStatus()).isEqualTo(200);
     }
 
+    private org.springframework.test.web.servlet.ResultActions changePassword(String access, String current, String next) throws Exception {
+        return mvc.perform(post("/api/v1/auth/password/change").contentType(MediaType.APPLICATION_JSON)
+            .header("Authorization", access == null ? "" : "Bearer " + access)
+            .content("{\"currentPassword\":\"%s\",\"newPassword\":\"%s\"}".formatted(current, next)));
+    }
+
+    @Test
+    void changePasswordChecksTheCurrentOneAndKeepsOnlyThisSessionSignedIn() throws Exception {
+        String email = email();
+        register(email, "correct-horse-battery");
+        Cookie otherDevice = refreshCookie(login(email, "correct-horse-battery"));
+        MvcResult here = login(email, "correct-horse-battery");
+        String access = JsonPath.read(here.getResponse().getContentAsString(), "$.accessToken");
+
+        mvc.perform(post("/api/v1/auth/password/change").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"correct-horse-battery\",\"newPassword\":\"new-horse-battery\"}"))
+            .andExpect(status().isUnauthorized());
+        changePassword(access, "wrong-password-123", "new-horse-battery")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_CURRENT_PASSWORD"));
+        changePassword(access, "correct-horse-battery", "correct-horse-battery")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_UNCHANGED"));
+        changePassword(access, "correct-horse-battery", "short")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        MvcResult changed = changePassword(access, "correct-horse-battery", "new-horse-battery")
+            .andExpect(status().isOk()).andExpect(jsonPath("$.accessToken").isNotEmpty()).andReturn();
+        Cookie fresh = refreshCookie(changed);
+        assertThat(fresh.getValue()).isNotBlank();
+        mvc.perform(post("/api/v1/auth/refresh").cookie(otherDevice)).andExpect(status().isUnauthorized()); // other devices signed out
+        mvc.perform(post("/api/v1/auth/refresh").cookie(fresh)).andExpect(status().isOk());                // this one stays in
+        assertThat(login(email, "correct-horse-battery").getResponse().getStatus()).isEqualTo(401);
+        assertThat(login(email, "new-horse-battery").getResponse().getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void changePasswordIsRateLimitedPerUser() throws Exception {
+        String email = email();
+        register(email, "correct-horse-battery");
+        String access = JsonPath.read(login(email, "correct-horse-battery").getResponse().getContentAsString(), "$.accessToken");
+        for (int i = 0; i < 5; i++) changePassword(access, "wrong-password-" + i, "new-horse-battery").andExpect(status().isBadRequest());
+        changePassword(access, "correct-horse-battery", "new-horse-battery").andExpect(status().isTooManyRequests());
+    }
+
     @Test
     void adminEmailGetsAdminRoleAndProfileUpdates() throws Exception {
         clearRateLimits();

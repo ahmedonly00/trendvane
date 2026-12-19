@@ -87,7 +87,7 @@ class PaperTradingTest {
         String pos = JsonPath.read(o, "$.positionId");
         setBtc("101.00", "101.10");
         mvc.perform(get("/api/v1/trading/positions").header("Authorization", auth))
-            .andExpect(jsonPath("$[0].unrealisedPnl").value("1.80")).andExpect(jsonPath("$[0].currentPrice").value("101.00"));
+            .andExpect(jsonPath("$.items[0].unrealisedPnl").value("1.80")).andExpect(jsonPath("$.items[0].currentPrice").value("101.00"));
         mvc.perform(post("/api/v1/trading/positions/" + pos + "/close").header("Authorization", auth))
             .andExpect(jsonPath("$.realisedPnl").value("1.80")).andExpect(jsonPath("$.closeReason").value("MANUAL"));
         mvc.perform(get("/api/v1/trading/account").header("Authorization", auth)).andExpect(jsonPath("$.balance").value("10001.80"));
@@ -123,7 +123,7 @@ class PaperTradingTest {
         pool.invokeAll(distinct);
         pool.shutdown();
         String open = mvc.perform(get("/api/v1/trading/positions").header("Authorization", auth)).andReturn().getResponse().getContentAsString();
-        assertThat(JsonPath.<List<?>>read(open, "$")).hasSize(5);
+        assertThat(JsonPath.<List<?>>read(open, "$.items")).hasSize(5);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM orders WHERE reject_code = 'RISK_MAX_POSITIONS'", Integer.class)).isGreaterThanOrEqualTo(4);
     }
 
@@ -148,10 +148,10 @@ class PaperTradingTest {
         trading.markAll();
         String closed = mvc.perform(get("/api/v1/trading/positions?status=CLOSED").header("Authorization", auth)).andReturn().getResponse().getContentAsString();
         // long: (99.00 - 100.10) x 1 = -1.10 ; short: (100.00 - 98.00) x 2 = +4.00
-        assertThat(JsonPath.<List<String>>read(closed, "$[?(@.id=='" + longPos + "')].realisedPnl")).containsExactly("-1.10");
-        assertThat(JsonPath.<List<String>>read(closed, "$[?(@.id=='" + longPos + "')].closeReason")).containsExactly("STOP_LOSS");
-        assertThat(JsonPath.<List<String>>read(closed, "$[?(@.id=='" + shortPos + "')].realisedPnl")).containsExactly("4.00");
-        assertThat(JsonPath.<List<String>>read(closed, "$[?(@.id=='" + shortPos + "')].closeReason")).containsExactly("TAKE_PROFIT");
+        assertThat(JsonPath.<List<String>>read(closed, "$.items[?(@.id=='" + longPos + "')].realisedPnl")).containsExactly("-1.10");
+        assertThat(JsonPath.<List<String>>read(closed, "$.items[?(@.id=='" + longPos + "')].closeReason")).containsExactly("STOP_LOSS");
+        assertThat(JsonPath.<List<String>>read(closed, "$.items[?(@.id=='" + shortPos + "')].realisedPnl")).containsExactly("4.00");
+        assertThat(JsonPath.<List<String>>read(closed, "$.items[?(@.id=='" + shortPos + "')].closeReason")).containsExactly("TAKE_PROFIT");
         mvc.perform(get("/api/v1/trading/account").header("Authorization", auth)).andExpect(jsonPath("$.balance").value("10002.90"));
         String acct = jdbc.queryForObject("SELECT account_id::text FROM positions WHERE id = ?::uuid", String.class, longPos);
         assertThat(trading.reconcile()).noneMatch(p -> p.startsWith(acct)); // other tests corrupt their own accounts on purpose
@@ -226,8 +226,8 @@ class PaperTradingTest {
 
         mvc.perform(post("/api/v1/trading/account/reset").header("Authorization", auth))
             .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value("10000.00")).andExpect(jsonPath("$.openPositions").value(0));
-        mvc.perform(get("/api/v1/trading/positions").param("status", "CLOSED").header("Authorization", auth)).andExpect(jsonPath("$.length()").value(0));
-        mvc.perform(get("/api/v1/trading/orders").header("Authorization", auth)).andExpect(jsonPath("$.length()").value(1)); // order history is kept
+        mvc.perform(get("/api/v1/trading/positions").param("status", "CLOSED").header("Authorization", auth)).andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get("/api/v1/trading/orders").header("Authorization", auth)).andExpect(jsonPath("$.items.length()").value(1)); // order history is kept
         UUID newAcct = jdbc.queryForObject("SELECT id FROM paper_accounts WHERE status = 'ACTIVE' AND user_id = "
             + "(SELECT user_id FROM paper_accounts WHERE id = ?)", UUID.class, oldAcct);
         assertThat(newAcct).isNotEqualTo(oldAcct);
@@ -270,6 +270,27 @@ class PaperTradingTest {
         assertThat(total).isEqualTo(jdbc.queryForObject("SELECT count(*) FROM users", Long.class));
         mvc.perform(get("/api/v1/admin/users").param("page", "100000").header("Authorization", admin))
             .andExpect(status().isOk()).andExpect(jsonPath("$.users.length()").value(0));
+    }
+
+    @Test
+    void historyIsPagedAndClosedPositionsAreNewestClosedFirst() throws Exception {
+        String a = JsonPath.read(order(auth, "pa", body("BUY", "1", "98.00", null)).andReturn().getResponse().getContentAsString(), "$.positionId");
+        String b = JsonPath.read(order(auth, "pb", body("BUY", "2", "98.00", null)).andReturn().getResponse().getContentAsString(), "$.positionId");
+        mvc.perform(post("/api/v1/trading/positions/" + b + "/close").header("Authorization", auth)).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/trading/positions/" + a + "/close").header("Authorization", auth)).andExpect(status().isOk());
+        // A was opened first but closed last, so a close-time order puts it first
+        mvc.perform(get("/api/v1/trading/positions").param("status", "CLOSED").header("Authorization", auth))
+            .andExpect(jsonPath("$.total").value(2)).andExpect(jsonPath("$.items[0].id").value(a)).andExpect(jsonPath("$.items[1].id").value(b));
+        mvc.perform(get("/api/v1/trading/positions").header("Authorization", auth)).andExpect(jsonPath("$.total").value(0));
+
+        for (int i = 0; i < 21; i++) {
+            order(auth, "rej" + i, body("BUY", "1", "101.00", null)).andExpect(jsonPath("$.code").value("RISK_INVALID_STOP"));
+        }
+        mvc.perform(get("/api/v1/trading/orders").header("Authorization", auth))
+            .andExpect(jsonPath("$.total").value(23)).andExpect(jsonPath("$.items.length()").value(20))
+            .andExpect(jsonPath("$.items[0].status").value("RISK_REJECTED"));
+        mvc.perform(get("/api/v1/trading/orders").param("page", "1").header("Authorization", auth))
+            .andExpect(jsonPath("$.items.length()").value(3)).andExpect(jsonPath("$.items[2].status").value("FILLED"));
     }
 
     @Test
