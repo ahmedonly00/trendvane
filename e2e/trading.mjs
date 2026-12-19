@@ -19,6 +19,8 @@ ok(true, 'analysis appears in history')
 await p.goto(base + '/trading'); await p.waitForSelector('text=SIMULATED ACCOUNT')
 ok(await p.waitForSelector('text=10,000.00', { timeout: 10000 }).then(() => true, () => false), 'new account has 10,000.00 virtual balance')
 await p.waitForSelector('button:has-text("Place simulated BUY")', { timeout: 20000 })
+// wait for the live quote, or the bid below would be NaN
+await p.waitForFunction(() => [...document.querySelectorAll('button[aria-pressed]')].some((b) => /SELL \d/.test(b.textContent ?? '')), null, { timeout: 20000 })
 const bidText = await p.textContent('button[aria-pressed]:has-text("SELL")')
 const bid = parseFloat(bidText.replace(/[^0-9.]/g, ''))
 // invalid stop first: above entry for a BUY -> risk engine rejects

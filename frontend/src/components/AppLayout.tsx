@@ -20,7 +20,7 @@ export function AppLayout() {
   return (
     <div className="flex min-h-full flex-col">
       <header className="sticky top-0 z-20 border-b border-edge bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
+        <div className="mx-auto flex h-14 max-w-7xl 2xl:max-w-[110rem] items-center gap-4 px-4">
           <button className="btn-ghost px-2 py-1 md:hidden" aria-label="Toggle navigation" aria-expanded={open} onClick={() => setOpen(!open)}>☰</button>
           <span className="flex items-center gap-2 font-semibold tracking-tight text-white">
             <span aria-hidden className="size-3.5 rounded-full border-[3px] border-white" />Trendvane
@@ -39,7 +39,7 @@ export function AppLayout() {
           </nav>
         )}
       </header>
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6">
+      <main className="mx-auto w-full max-w-7xl 2xl:max-w-[110rem] flex-1 px-4 py-6">
         <Outlet />
       </main>
       <footer className="border-t border-edge px-4 py-3 text-center text-xs text-slate-500">

@@ -11,6 +11,13 @@
 }
 
 html, body, #root { height: 100%; }
+
+/* Big monitors (2K, 4K): sizes are in rem, so a larger root scales text, spacing and layout together.
+   Percentages keep the user's own browser font-size setting in effect. */
+@media (min-width: 1920px) { html { font-size: 106.25%; } }
+@media (min-width: 2560px) { html { font-size: 112.5%; } }
+@media (min-width: 3200px) { html { font-size: 125%; } }
+@media (min-width: 3840px) { html { font-size: 137.5%; } }
 body { @apply bg-surface text-slate-200 antialiased; font-family: Inter, system-ui, sans-serif; }
 
 @utility input { @apply w-full rounded-lg border border-edge bg-panel px-3 py-2.5 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40; }
