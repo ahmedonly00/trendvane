@@ -53,8 +53,9 @@ The browser checks use the installed Microsoft Edge; set `BROWSER_PATH` for anot
 `docs/api/openapi.json` describes the backend API; `frontend/src/api/schema.d.ts` is generated from it, and `frontend/src/api/contract.ts` checks the frontend's types against it at compile time.
 - Changed the API? `bash scripts/test-summary.sh` rewrites `docs/api/openapi.json` and fails once (`OpenApiContractTest`). Commit the file, then run `cd frontend && npm run api:types` and commit `schema.d.ts`.
 - A frontend type that no longer matches the backend fails `tsc`, naming the field.
+- The generator lives in `tools/api-types/` with its own lockfile (it needs TypeScript 5; the app uses 7).
 
-CI runs the backend job only when `backend/` or `docs/api/` changed, and the frontend job only for `frontend/` or `docs/api/`; a change to the workflow runs both. Skipped jobs count as passed.
+CI runs the backend job only when `backend/` or `docs/api/` changed, and the frontend job only for `frontend/` or `docs/api/`; a change to the workflow runs both. Skipped jobs count as passed, so if the change detection itself fails, both jobs run.
 
 ## Layout
 | Path | Contents |

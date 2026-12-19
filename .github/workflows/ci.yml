@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   # Decides which jobs a change needs. Skipped jobs report success, so required checks still pass.
+  # Fails closed: if this job does not succeed, backend and frontend run anyway.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -30,11 +31,12 @@ jobs:
           any() { [ "$files" = all ] || echo "$files" | grep -qE "$1"; }
           # docs/api is the shared contract; ci.yml changes rerun everything
           any '^(backend/|docs/api/|\.github/workflows/)' && echo backend=true >> "$GITHUB_OUTPUT" || echo backend=false >> "$GITHUB_OUTPUT"
-          any '^(frontend/|docs/api/|\.github/workflows/)' && echo frontend=true >> "$GITHUB_OUTPUT" || echo frontend=false >> "$GITHUB_OUTPUT"
+          any '^(frontend/|docs/api/|tools/api-types/|\.github/workflows/)' && echo frontend=true >> "$GITHUB_OUTPUT" || echo frontend=false >> "$GITHUB_OUTPUT"
 
   backend:
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    # !cancelled() lets it run when `changes` failed; a failed need would otherwise skip it, and a skip counts as passed
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.backend == 'true') }}
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: backend } }
     steps:
@@ -49,7 +51,7 @@ jobs:
 
   frontend:
     needs: changes
-    if: needs.changes.outputs.frontend == 'true'
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.frontend == 'true') }}
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
     steps:
@@ -66,8 +68,8 @@ jobs:
   images:
     runs-on: ubuntu-latest
     needs: [changes, backend, frontend]
-    # run when either side changed and neither failed (a skipped side is fine)
-    if: ${{ !failure() && !cancelled() && (needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true') }}
+    # run when a side ran (or detection failed) and neither side failed; a skipped side is fine
+    if: ${{ !cancelled() && needs.backend.result != 'failure' && needs.frontend.result != 'failure' && (needs.changes.result != 'success' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true') }}
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t trendvane-backend ./backend

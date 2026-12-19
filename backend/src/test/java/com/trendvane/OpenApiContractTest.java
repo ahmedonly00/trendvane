@@ -2,6 +2,7 @@ package com.trendvane;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -26,7 +27,8 @@ class OpenApiContractTest {
 
     @Test
     void committedSpecMatchesTheApi() throws Exception {
-        String body = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
+        String body = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()) // fails plainly if springdoc is switched off
+            .andReturn().getResponse().getContentAsString();
         ObjectNode spec = (ObjectNode) json.readTree(body);
         spec.remove("servers"); // host and port differ per run
         String current = json.writerWithDefaultPrettyPrinter().writeValueAsString(spec) + "\n";
