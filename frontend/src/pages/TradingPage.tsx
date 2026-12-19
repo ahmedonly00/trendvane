@@ -61,6 +61,8 @@ function OrderTicket({ prefill }: { prefill?: OrderTicketPrefill }) {
   const edit = <T,>(set: (v: T) => void) => (v: T) => { set(v); setResult(null); submit.reset(); size.reset() }
   const onSubmit = (e: FormEvent) => { e.preventDefault(); setResult(null); submit.mutate() }
   const err = submit.error instanceof ApiError ? submit.error : null
+  const isNum = (v: string) => v.trim() !== '' && Number.isFinite(+v)
+  const badInput = (stopLoss && !isNum(stopLoss)) || !isNum(volume) || (takeProfit && !isNum(takeProfit))
 
   return (
     <form onSubmit={onSubmit} className="card space-y-3 p-4" aria-label="Order ticket">
@@ -96,7 +98,7 @@ function OrderTicket({ prefill }: { prefill?: OrderTicketPrefill }) {
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <button type="button" className="btn-ghost text-xs" disabled={!stopLoss || size.isPending} onClick={() => size.mutate()}>
+        <button type="button" className="btn-ghost text-xs" disabled={!isNum(stopLoss) || size.isPending} onClick={() => size.mutate()}>
           Size for my max risk
         </button>
         {size.data && (size.data.volume
@@ -109,21 +111,24 @@ function OrderTicket({ prefill }: { prefill?: OrderTicketPrefill }) {
       </div>
       {inst && <p className="text-xs text-slate-500">Lot = {inst.symbol === 'BTCUSD' || inst.symbol === 'ETHUSD' ? '1 coin' : 'standard contract'}. Stop loss is required.</p>}
       {quote.data?.spreadSimulated && <p className="text-xs text-amber-300">Spread is simulated: the data plan gives a last price only, so fills use that price ± a fixed spread.</p>}
+      {badInput && <p className="text-xs text-amber-300">Volume, stop loss and take profit must be numbers, e.g. 0.05 or 44000.50.</p>}
       {err && <FormError message={err.message} />}
       {result && <p role="status" className="text-sm text-emerald-300">{result}</p>}
-      <button className="btn-primary w-full" disabled={submit.isPending || quote.data?.dataStatus !== 'LIVE'}>
+      <button className="btn-primary w-full" disabled={submit.isPending || !!badInput || quote.data?.dataStatus !== 'LIVE'}>
         {quote.data && quote.data.dataStatus !== 'LIVE' ? 'No live price' : submit.isPending ? 'Placing…' : `Place simulated ${side}`}
       </button>
     </form>
   )
 }
 
-function PositionsTable({ rows, open }: { rows: Position[]; open: boolean }) {
+function PositionsTable({ rows, open, loading }: { rows?: Position[]; open: boolean; loading?: boolean }) {
   const invalidate = useInvalidateTrading()
   const close = useMutation({
     mutationFn: (id: string) => api<Position>(`/trading/positions/${id}/close`, { method: 'POST' }),
     onSettled: invalidate,
   })
+  if (loading) return <p className="px-5 py-6 text-sm text-slate-400">Loading…</p>
+  if (!rows) return <p role="alert" className="px-5 py-6 text-sm text-rose-300">Could not load positions.</p>
   if (rows.length === 0) return <p className="px-5 py-6 text-sm text-slate-400">{open ? 'No open positions.' : 'No closed positions yet.'}</p>
   return (
     <div className="overflow-x-auto">
@@ -269,8 +274,8 @@ export function TradingPage() {
       <div className="grid gap-4 lg:grid-cols-[360px_1fr] lg:grid-rows-[auto_1fr]">
         <div className="lg:col-start-1"><OrderTicket key={prefill?.analysisId ?? 'manual'} prefill={prefill} /></div>
         <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <Panel title="Open positions"><PositionsTable rows={open.data ?? []} open /></Panel>
-          <Panel title="Closed positions"><PositionsTable rows={closed.data ?? []} open={false} /></Panel>
+          <Panel title="Open positions"><PositionsTable rows={open.data} loading={open.isLoading} open /></Panel>
+          <Panel title="Closed positions"><PositionsTable rows={closed.data} loading={closed.isLoading} open={false} /></Panel>
           <Panel title="Order log">
             <ul className="divide-y divide-edge text-sm">
               {(orders.data ?? []).slice(0, 20).map((o) => (
@@ -283,6 +288,7 @@ export function TradingPage() {
                   {o.source === 'ANALYSIS' && <span className="text-xs text-sky-300">from analysis</span>}
                 </li>
               ))}
+              {orders.isLoading && <li className="px-5 py-6 text-slate-400">Loading…</li>}
               {orders.data?.length === 0 && <li className="px-5 py-6 text-slate-400">No orders yet.</li>}
             </ul>
           </Panel>

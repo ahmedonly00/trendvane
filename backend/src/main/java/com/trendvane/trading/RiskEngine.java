@@ -71,11 +71,12 @@ final class RiskEngine {
         BigDecimal minStop = BigDecimal.valueOf(0.1 * c.atrH1());
         BigDecimal stopDist = in.buy() ? entry.subtract(in.stopLoss()) : in.stopLoss().subtract(entry);
         snap.put("atrH1", BigDecimal.valueOf(c.atrH1()).setScale(c.inst().pricePrecision(), RoundingMode.HALF_EVEN).toPlainString());
-        if (stopDist.signum() <= 0) return reject("RISK_INVALID_STOP", "Stop loss must be on the losing side of the entry price " + entry.toPlainString() + ".", snap);
+        String shownEntry = entry.setScale(c.inst().pricePrecision(), RoundingMode.HALF_EVEN).toPlainString(); // providers send up to 8 dp
+        if (stopDist.signum() <= 0) return reject("RISK_INVALID_STOP", "Stop loss must be on the losing side of the entry price " + shownEntry + ".", snap);
         if (stopDist.compareTo(minStop) < 0) return reject("RISK_INVALID_STOP", "Stop loss is closer than 0.1 x ATR(14, H1) to entry.", snap);
         if (in.takeProfit() != null) {
             BigDecimal tpDist = in.buy() ? in.takeProfit().subtract(entry) : entry.subtract(in.takeProfit());
-            if (tpDist.signum() <= 0) return reject("RISK_INVALID_TARGET", "Take profit must be on the winning side of the entry price " + entry.toPlainString() + ".", snap);
+            if (tpDist.signum() <= 0) return reject("RISK_INVALID_TARGET", "Take profit must be on the winning side of the entry price " + shownEntry + ".", snap);
         }
         Instrument inst = c.inst();
         BigDecimal maxLot = inst.maxLot().min(c.profile().maxLot());

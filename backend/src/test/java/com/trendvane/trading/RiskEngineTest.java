@@ -115,6 +115,10 @@ class RiskEngineTest {
         assertThat(code(buy("1", "99.91", null), c -> c)).as("0.19 < 0.1 x ATR").isEqualTo("RISK_INVALID_STOP");
         assertThat(code(buy("1", "99.90", null), c -> c)).as("exactly 0.1 x ATR").isNull();
         assertThat(code(buy("1", "99.00", "100.00"), c -> c)).isEqualTo("RISK_INVALID_TARGET");
+        Quote longScale = new Quote("BTCUSD", new BigDecimal("100.00000000"), new BigDecimal("100.10000000"), NOW, "BINANCE");
+        RiskEngine.Context scaled = with(OK, false, false, "ACTIVE", longScale, 2.0, BigDecimal.ONE, 0, BigDecimal.ZERO, BigDecimal.ZERO, false);
+        assertThat(RiskEngine.evaluate(buy("1", "100.20", null), scaled).detail()).as("entry shown at instrument precision")
+            .isEqualTo("Stop loss must be on the losing side of the entry price 100.10.");
         assertThat(code(buy("0.009", "99.00", null), c -> c)).isEqualTo("RISK_VOLUME_LIMIT");
         assertThat(code(buy("0.015", "99.00", null), c -> c)).as("off lot step").isEqualTo("RISK_VOLUME_LIMIT");
         assertThat(code(buy("5.01", "99.00", null), c -> c)).as("above profile max lot").isEqualTo("RISK_VOLUME_LIMIT");
