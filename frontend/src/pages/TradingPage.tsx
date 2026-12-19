@@ -9,6 +9,7 @@ import {
 } from '../api/trading'
 import { DataBadge } from '../components/DataBadge'
 import { Panel, Stat } from '../components/Card'
+import { Pager } from '../components/Pager'
 import { money, trend } from '../lib/format'
 import { FormError } from '../components/FormField'
 
@@ -250,9 +251,12 @@ function ResetAccount({ startingBalance, currency = 'USD' }: { startingBalance?:
 export function TradingPage() {
   const prefill = useLocation().state as OrderTicketPrefill | undefined
   const account = useAccount()
-  const open = usePositions('OPEN')
-  const closed = usePositions('CLOSED')
-  const orders = useOrders()
+  const [openPage, setOpenPage] = useState(0)
+  const [closedPage, setClosedPage] = useState(0)
+  const [ordersPage, setOrdersPage] = useState(0)
+  const open = usePositions('OPEN', openPage)
+  const closed = usePositions('CLOSED', closedPage)
+  const orders = useOrders(ordersPage)
   const a = account.data
   const pnl = trend(a?.unrealisedPnl)
   return (
@@ -276,13 +280,19 @@ export function TradingPage() {
       <div className="grid gap-4 lg:grid-cols-[22.5rem_1fr] lg:grid-rows-[auto_1fr]">
         <div className="lg:col-start-1"><OrderTicket key={prefill?.analysisId ?? 'manual'} prefill={prefill} /></div>
         <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <Panel title="Open positions"><PositionsTable rows={open.data} loading={open.isLoading} open /></Panel>
-          <Panel title="Closed positions"><PositionsTable rows={closed.data} loading={closed.isLoading} open={false} /></Panel>
+          <Panel title="Open positions">
+            <PositionsTable rows={open.data?.items} loading={open.isLoading} open />
+            <Pager data={open.data} onPage={setOpenPage} label="Open positions" />
+          </Panel>
+          <Panel title="Closed positions">
+            <PositionsTable rows={closed.data?.items} loading={closed.isLoading} open={false} />
+            <Pager data={closed.data} onPage={setClosedPage} label="Closed positions" />
+          </Panel>
           <Panel title="Order log">
             <ul className="divide-y divide-edge text-sm">
-              {(orders.data ?? []).slice(0, 20).map((o) => (
+              {orders.data?.items.map((o) => (
                 <li key={o.id} className="flex flex-wrap gap-3 px-5 py-2.5">
-                  <span className="text-slate-500">{new Date(o.createdAt).toLocaleTimeString()}</span>
+                  <span className="text-slate-500">{new Date(o.createdAt).toLocaleString()}</span>
                   <span className="text-white">{o.side} {o.volume} {o.symbol}</span>
                   {o.status === 'FILLED'
                     ? <span className="text-emerald-300">filled @ {o.fillPrice}</span>
@@ -291,8 +301,9 @@ export function TradingPage() {
                 </li>
               ))}
               {orders.isLoading && <li className="px-5 py-6 text-slate-400">Loading…</li>}
-              {orders.data?.length === 0 && <li className="px-5 py-6 text-slate-400">No orders yet.</li>}
+              {orders.data?.total === 0 && <li className="px-5 py-6 text-slate-400">No orders yet.</li>}
             </ul>
+            <Pager data={orders.data} onPage={setOrdersPage} label="Order log" />
           </Panel>
         </div>
         <div className="self-start lg:col-start-1"><RiskPanel /></div>

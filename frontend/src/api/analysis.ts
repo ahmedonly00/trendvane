@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
+import type { Paged } from './paged'
 
 export interface Interpretation {
   summary: string
@@ -34,10 +35,11 @@ export interface Analysis {
   disclaimer: string
 }
 
-export const useAnalyses = (symbol?: string) =>
+export const useAnalyses = (symbol?: string, page = 0) =>
   useQuery({
-    queryKey: ['analyses', symbol ?? 'all'],
-    queryFn: () => api<Analysis[]>(`/analyses${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ''}`),
+    queryKey: ['analyses', symbol ?? 'all', page],
+    queryFn: () => api<Paged<Analysis>>(`/analyses?${new URLSearchParams({ page: String(page), ...(symbol ? { symbol } : {}) })}`),
+    placeholderData: keepPreviousData, // keep the current page on screen while the next one loads
   })
 
 export const useAnalysis = (id: string) => useQuery({ queryKey: ['analysis', id], queryFn: () => api<Analysis>(`/analyses/${encodeURIComponent(id)}`) })

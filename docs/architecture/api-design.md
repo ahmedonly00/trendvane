@@ -29,6 +29,7 @@
 | POST | `/auth/logout` | cookie → `204` (family revoked) |
 | POST | `/auth/password/forgot` | `{email}` → `202` (always, no enumeration) |
 | POST | `/auth/password/reset` | `{token, newPassword}` → `204` (all refresh tokens revoked) |
+| POST | `/me/password` *(auth)* | `{currentPassword, newPassword}` → `200` token response with a new refresh cookie: every other session is signed out, this one stays in. `400 INVALID_CURRENT_PASSWORD`, `400 PASSWORD_UNCHANGED`; 5 attempts per 15 min per user. |
 | GET/PATCH | `/me` *(auth)* | → `{id, email, displayName, timezone, role}` |
 
 ### Market
@@ -47,7 +48,7 @@
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/analyses` | `{symbol, timeframe}` → `201` analysis (sync, ≤15 s). `422` if data is stale or unavailable. Rate-limited. |
-| GET | `/analyses?symbol=&page=` | history (summary fields) |
+| GET | `/analyses?symbol=&page=` | history, newest first: `{total, page, size: 20, items}`; `symbol` filters to one instrument |
 | GET | `/analyses/{id}` | full analysis (shape in `ai-analysis-design.md` §5) |
 
 ### Risk and tools
@@ -64,8 +65,8 @@
 | GET | `/paper/accounts/current` | `{balance, equity, unrealisedPnl, usedExposure, dailyPnl, openPositions}` |
 | POST | `/trading/account/reset` | Closes the current account and opens a fresh one at the starting balance; history stays with the closed account. Refused with `409 OPEN_POSITIONS` while positions are open (the user closes them first), `409 ACCOUNT_NOT_ACTIVE` for a frozen account. A duplicate concurrent reset returns the new account. Today's realised loss keeps counting toward the daily loss limit after a reset. |
 | POST | `/paper/orders` *(Idempotency-Key)* | `{side, symbol, volume? or riskPct?, stopLoss, takeProfit?, analysisId?}` → `201 {order, position}` or `422 {code: RISK_*}` |
-| GET | `/paper/orders?page=` | order history including rejections |
-| GET | `/paper/positions?status=OPEN` | with live `unrealisedPnl` |
+| GET | `/trading/orders?page=` | order history including rejections, across account resets: `{total, page, size: 20, items}` |
+| GET | `/trading/positions?status=OPEN\|CLOSED&page=` | current account's positions, `{total, page, size: 20, items}`; open ones with live `unrealisedPnl`, newest opened first; closed ones newest closed first |
 | POST | `/paper/positions/{id}/close` *(Idempotency-Key)* | → closed position |
 
 ### Strategy and backtest (stretch)

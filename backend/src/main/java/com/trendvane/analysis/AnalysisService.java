@@ -7,6 +7,7 @@ import com.trendvane.marketdata.CandleSeries;
 import com.trendvane.marketdata.MarketDataService;
 import com.trendvane.marketdata.Quote;
 import com.trendvane.marketdata.Timeframe;
+import com.trendvane.shared.Paged;
 import com.trendvane.shared.ApiException;
 import com.trendvane.shared.RateLimiter;
 import java.math.BigDecimal;
@@ -122,11 +123,18 @@ public class AnalysisService {
             .stream().findFirst().orElseThrow(() -> ApiException.notFound("Analysis"));
     }
 
-    public List<AnalysisDto> list(UUID userId, String symbol) {
-        return symbol == null
-            ? jdbc.query("SELECT * FROM analyses WHERE user_id = ? ORDER BY created_at DESC LIMIT 50", (rs, i) -> map(rs), userId)
-            : jdbc.query("SELECT * FROM analyses WHERE user_id = ? AND symbol = ? ORDER BY created_at DESC LIMIT 50",
-                (rs, i) -> map(rs), userId, symbol.toUpperCase());
+    public static final int PAGE_SIZE = 20;
+
+    /** The user's analyses, newest first, optionally for one instrument. */
+    public Paged<AnalysisDto> list(UUID userId, String symbol, int page) {
+        String sym = symbol == null || symbol.isBlank() ? null : symbol.trim().toUpperCase();
+        long total = jdbc.queryForObject("SELECT count(*) FROM analyses WHERE user_id = ? AND (?::text IS NULL OR symbol = ?)",
+            Long.class, userId, sym, sym);
+        List<AnalysisDto> items = jdbc.query("""
+            SELECT * FROM analyses WHERE user_id = ? AND (?::text IS NULL OR symbol = ?)
+            ORDER BY created_at DESC, id LIMIT ? OFFSET ?""",
+            (rs, i) -> map(rs), userId, sym, sym, PAGE_SIZE, Paged.offset(page, PAGE_SIZE));
+        return new Paged<>(total, Math.max(page, 0), PAGE_SIZE, items);
     }
 
     private AnalysisDto map(ResultSet rs) throws SQLException {

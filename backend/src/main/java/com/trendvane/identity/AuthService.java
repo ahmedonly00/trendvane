@@ -137,6 +137,22 @@ public class AuthService {
         audit.record(user.getId(), "PASSWORD_RESET", "user", user.getId(), Map.of());
     }
 
+    /** Checks the current password, signs out every session, then opens a new one so this device stays signed in. */
+    @Transactional
+    public Session changePassword(UUID userId, String currentPassword, String newPassword) {
+        User user = users.findById(userId).orElseThrow(() -> ApiException.notFound("User"));
+        if (!encoder.matches(currentPassword, user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD", "Your current password is not correct");
+        }
+        if (encoder.matches(newPassword, user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PASSWORD_UNCHANGED", "Choose a new password that differs from the current one");
+        }
+        user.changePassword(encoder.encode(newPassword));
+        refreshTokens.revokeAllForUser(userId);
+        audit.record(userId, "PASSWORD_CHANGED", "user", userId, Map.of());
+        return issue(user, UUID.randomUUID());
+    }
+
     private Session issue(User user, UUID familyId) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()

@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api } from './client'
+import type { Paged } from './paged'
 
 export interface Account {
   id: string
@@ -74,7 +75,14 @@ export interface OrderTicketPrefill {
 }
 
 export const useAccount = () => useQuery({ queryKey: ['account'], queryFn: () => api<Account>('/trading/account'), refetchInterval: 5_000 })
-export const usePositions = (status: 'OPEN' | 'CLOSED') =>
-  useQuery({ queryKey: ['positions', status], queryFn: () => api<Position[]>(`/trading/positions?status=${status}`), refetchInterval: 5_000 })
-export const useOrders = () => useQuery({ queryKey: ['orders'], queryFn: () => api<Order[]>('/trading/orders'), refetchInterval: 10_000 })
+export const usePositions = (status: 'OPEN' | 'CLOSED', page = 0) =>
+  useQuery({
+    queryKey: ['positions', status, page], queryFn: () => api<Paged<Position>>(`/trading/positions?status=${status}&page=${page}`),
+    refetchInterval: 5_000, placeholderData: keepPreviousData,
+  })
+export const useOrders = (page = 0) =>
+  useQuery({
+    queryKey: ['orders', page], queryFn: () => api<Paged<Order>>(`/trading/orders?page=${page}`),
+    refetchInterval: 10_000, placeholderData: keepPreviousData,
+  })
 export const useRiskProfile = () => useQuery({ queryKey: ['risk-profile'], queryFn: () => api<RiskLimits>('/trading/risk-profile') })

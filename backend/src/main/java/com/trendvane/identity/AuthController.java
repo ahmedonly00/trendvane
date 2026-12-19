@@ -97,8 +97,13 @@ class AuthController {
     }
 
     private ResponseEntity<TokenResponse> withCookie(AuthService.Session s) {
+        return sessionResponse(s, props.jwt().refreshTtl());
+    }
+
+    /** A new session: access token in the body, refresh token in the cookie (also used by MeController). */
+    static ResponseEntity<TokenResponse> sessionResponse(AuthService.Session s, Duration refreshTtl) {
         return ResponseEntity.ok()
-            .header(HttpHeaders.SET_COOKIE, cookie(s.refreshToken(), props.jwt().refreshTtl()).toString())
+            .header(HttpHeaders.SET_COOKIE, cookie(s.refreshToken(), refreshTtl).toString())
             .body(new TokenResponse(s.accessToken(), s.expiresIn(), MeController.Me.of(s.user())));
     }
 
