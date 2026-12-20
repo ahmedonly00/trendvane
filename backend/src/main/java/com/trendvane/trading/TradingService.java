@@ -4,6 +4,7 @@ import com.trendvane.audit.AuditService;
 import com.trendvane.instrument.Instrument;
 import com.trendvane.instrument.InstrumentService;
 import com.trendvane.marketdata.MarketDataService;
+import com.trendvane.marketdata.MarketHours;
 import com.trendvane.marketdata.Quote;
 import com.trendvane.marketdata.Timeframe;
 import com.trendvane.shared.Paged;
@@ -72,15 +73,17 @@ public class TradingService {
     private final AuditService audit;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
+    private final MarketHours hours;
 
     TradingService(JdbcTemplate jdbc, MarketDataService market, InstrumentService instruments, AuditService audit,
-                   ObjectMapper json, TransactionTemplate tx) {
+                   ObjectMapper json, TransactionTemplate tx, MarketHours hours) {
         this.jdbc = jdbc;
         this.market = market;
         this.instruments = instruments;
         this.audit = audit;
         this.json = json;
         this.tx = tx;
+        this.hours = hours;
     }
 
     // ------------------------------------------------------------------ account
@@ -260,7 +263,7 @@ public class TradingService {
             Integer.class, accountId, inst.symbol(), side, req.volume(), key) > 0;
         return new RiskEngine.Context(halted(), profile.killSwitch(), status, inst, quote, atrH1(inst.symbol()),
             quoteToUsd(inst).orElse(null), equity, profile, open.size(), existing,
-            realisedToday.add(unrealised.orElse(BigDecimal.ZERO)), duplicate, Instant.now());
+            realisedToday.add(unrealised.orElse(BigDecimal.ZERO)), duplicate, Instant.now(), hours.reopensAt(inst));
     }
 
     private Optional<OrderDto> byKey(UUID userId, String key, String hash) {
@@ -349,6 +352,10 @@ public class TradingService {
         }
         OpenPos p = openPos(r);
         Instrument inst = instruments.require(p.symbol());
+        Instant reopens = hours.reopensAt(inst);
+        if (reopens != null) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "RISK_MARKET_CLOSED", MarketHours.closedMessage(inst.symbol(), reopens));
+        }
         BigDecimal price = markPrice(p, inst).orElseThrow(() -> new ApiException(HttpStatus.UNPROCESSABLE_CONTENT,
             "RISK_STALE_PRICE", "No fresh price available; the position was not closed."));
         if (!close(p, price, "MANUAL", userId)) throw new ApiException(HttpStatus.CONFLICT, "POSITION_CLOSED", "Position is already closed.");
@@ -386,6 +393,7 @@ public class TradingService {
         for (Map<String, Object> r : rows) {
             OpenPos p = openPos(r);
             Instrument inst = instruments.require(p.symbol());
+            if (!hours.isOpen(inst)) continue; // weekend: stops and targets wait for the market to open
             Optional<Quote> q = market.quote(p.symbol()).filter(x -> x.isFresh(RiskEngine.maxQuoteAge(inst), Instant.now()));
             if (q.isEmpty()) continue; // stale price: never close on a guess
             BigDecimal mark = p.buy() ? q.get().bid() : q.get().ask();
@@ -443,9 +451,10 @@ public class TradingService {
         List<String> notClosed = new ArrayList<>();
         if (enabled && closePositions) {
             for (OpenPos p : openPositions(accountId)) {
-                Optional<BigDecimal> price = markPrice(p, instruments.require(p.symbol()));
+                Instrument inst = instruments.require(p.symbol());
+                Optional<BigDecimal> price = hours.isOpen(inst) ? markPrice(p, inst) : Optional.empty();
                 if (price.isPresent() && close(p, price.get(), "KILL_SWITCH", userId)) closed++;
-                else notClosed.add(p.id().toString()); // no fresh price: left open and reported, never closed at a guess
+                else notClosed.add(p.id().toString()); // no fresh price or market closed: left open and reported, never closed at a guess
             }
         }
         audit.record(userId, enabled ? "KILL_SWITCH_ON" : "KILL_SWITCH_OFF", "risk_profile", userId,

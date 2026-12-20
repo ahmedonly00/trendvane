@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from './client'
 
-export type DataStatus = 'LIVE' | 'STALE' | 'UNAVAILABLE'
+export type DataStatus = 'LIVE' | 'STALE' | 'UNAVAILABLE' | 'CLOSED'
 export const TIMEFRAMES = ['M5', 'M15', 'M30', 'H1', 'H4', 'D1'] as const
 export type Timeframe = (typeof TIMEFRAMES)[number]
 
@@ -33,6 +33,7 @@ export interface QuoteDto {
   dataStatus: DataStatus
   dayChangePct: string | null // decimal string, like prices
   spreadSimulated: boolean // vendor gave a last price only; bid/ask use a fixed spread
+  marketReopensAt: string | null // set while dataStatus is CLOSED (weekend)
 }
 export interface IndicatorsDto {
   symbol: string

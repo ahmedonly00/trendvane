@@ -111,12 +111,17 @@ function OrderTicket({ prefill }: { prefill?: OrderTicketPrefill }) {
         {size.error instanceof ApiError && <span className="text-rose-300">{size.error.message}</span>}
       </div>
       {inst && <p className="text-xs text-slate-500">Lot = {inst.symbol === 'BTCUSD' || inst.symbol === 'ETHUSD' ? '1 coin' : 'standard contract'}. Stop loss is required.</p>}
+      {quote.data?.marketReopensAt && (
+        <p role="status" className="text-xs text-slate-300">
+          The {symbol} market is closed for the weekend. It reopens {new Date(quote.data.marketReopensAt).toLocaleString(undefined, { weekday: 'long', hour: '2-digit', minute: '2-digit' })} your time.
+        </p>
+      )}
       {quote.data?.spreadSimulated && <p className="text-xs text-amber-300">Spread is simulated: the data plan gives a last price only, so fills use that price ± a fixed spread.</p>}
       {badInput && <p className="text-xs text-amber-300">Volume, stop loss and take profit must be numbers, e.g. 0.05 or 44000.50.</p>}
       {err && <FormError message={err.message} />}
       {result && <p role="status" className="text-sm text-emerald-300">{result}</p>}
       <button className="btn-primary w-full" disabled={submit.isPending || !!badInput || quote.data?.dataStatus !== 'LIVE'}>
-        {quote.data && quote.data.dataStatus !== 'LIVE' ? 'No live price' : submit.isPending ? 'Placing…' : `Place simulated ${side}`}
+        {quote.data?.dataStatus === 'CLOSED' ? 'Market closed' : quote.data && quote.data.dataStatus !== 'LIVE' ? 'No live price' : submit.isPending ? 'Placing…' : `Place simulated ${side}`}
       </button>
     </form>
   )
@@ -206,7 +211,7 @@ function RiskPanel() {
       </div>
       {kill.error instanceof ApiError && <FormError message={kill.error.message} />}
       {kill.data && kill.data.notClosed.length > 0 && (
-        <p role="alert" className="text-sm text-amber-300">{kill.data.notClosed.length} position(s) had no fresh price and are still open.</p>
+        <p role="alert" className="text-sm text-amber-300">{kill.data.notClosed.length} position(s) are still open: no fresh price, or their market is closed.</p>
       )}
       <form className="grid grid-cols-2 gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(limits) }}>
         {field('maxRiskPctPerTrade', 'Max risk per trade (%)')}

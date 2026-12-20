@@ -44,8 +44,9 @@ public final class AnalysisEngine {
     private AnalysisEngine() {
     }
 
+    /** marketOpen comes from MarketHours: a setup is not offered while the market cannot be traded. */
     public static Result evaluate(Instrument inst, Timeframe tf, Timeframe htf, List<Candle> tfBars, List<Candle> htfBars,
-                                  Quote quote, Instant now) {
+                                  Quote quote, Instant now, boolean marketOpen) {
         int prec = inst.pricePrecision();
         Map<String, Object> facts = new LinkedHashMap<>();
         facts.put("symbol", inst.symbol());
@@ -59,6 +60,7 @@ public final class AnalysisEngine {
             Instant lastClose = tfBars.getLast().openTime().plus(tf.duration());
             if (lastClose.plus(tf.duration().multipliedBy(2)).isBefore(now)) dataReasons.add("DATA_STALE");
         }
+        if (!marketOpen) dataReasons.add("MARKET_CLOSED");
         if (quote == null || !quote.isFresh(MAX_QUOTE_AGE, now)) dataReasons.add("QUOTE_STALE");
         if (quote != null) facts.put("price", Map.of("bid", fmt(quote.bid(), prec), "ask", fmt(quote.ask(), prec)));
         if (dataReasons.contains("INSUFFICIENT_HISTORY")) {

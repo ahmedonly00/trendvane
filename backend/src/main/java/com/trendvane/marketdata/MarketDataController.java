@@ -1,5 +1,7 @@
 package com.trendvane.marketdata;
 
+import com.trendvane.instrument.Instrument;
+import com.trendvane.instrument.InstrumentService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
@@ -17,9 +19,18 @@ import org.springframework.web.bind.annotation.RestController;
 class MarketDataController {
 
     private final MarketDataService market;
+    private final InstrumentService instruments;
+    private final MarketHours hours;
 
-    MarketDataController(MarketDataService market) {
+    MarketDataController(MarketDataService market, InstrumentService instruments, MarketHours hours) {
         this.market = market;
+        this.instruments = instruments;
+        this.hours = hours;
+    }
+
+    /** Closed overrides LIVE/STALE; UNAVAILABLE (nothing to show) stays as it is. */
+    private DataStatus status(Instrument inst, DataStatus fromData) {
+        return fromData != DataStatus.UNAVAILABLE && !hours.isOpen(inst) ? DataStatus.CLOSED : fromData;
     }
 
     record CandleDto(long t, String o, String h, String l, String c, String v, boolean complete) {
@@ -33,26 +44,29 @@ class MarketDataController {
                      List<CandleDto> candles) {
     }
 
+    /** marketReopensAt is set only while dataStatus is CLOSED. */
     record QuoteDto(String symbol, String bid, String ask, String mid, String spread, Instant asOf, String source,
-                    DataStatus dataStatus, String dayChangePct, boolean spreadSimulated) {
+                    DataStatus dataStatus, String dayChangePct, boolean spreadSimulated, Instant marketReopensAt) {
     }
 
     @GetMapping("/instruments/{symbol}/candles")
     SeriesDto candles(@PathVariable String symbol, @RequestParam(defaultValue = "H1") String tf,
                       @RequestParam(defaultValue = "300") int limit) {
         CandleSeries s = market.series(symbol, Timeframe.parse(tf), limit);
-        return new SeriesDto(s.symbol(), s.timeframe().name(), s.source(), s.asOf(), s.dataStatus(), s.message(),
+        return new SeriesDto(s.symbol(), s.timeframe().name(), s.source(), s.asOf(),
+            status(instruments.require(s.symbol()), s.dataStatus()), s.message(),
             s.candles().stream().map(CandleDto::of).toList());
     }
 
     @GetMapping("/instruments/{symbol}/quote")
     QuoteDto quote(@PathVariable String symbol) {
+        Instrument inst = instruments.require(symbol);
         return market.quote(symbol).map(q -> {
             boolean fresh = q.isFresh(Duration.ofMinutes(2), Instant.now());
             return new QuoteDto(q.symbol(), q.bid().toPlainString(), q.ask().toPlainString(), q.mid().toPlainString(),
-                q.spread().toPlainString(), q.asOf(), q.source(), fresh ? DataStatus.LIVE : DataStatus.STALE,
-                dayChange(symbol, q.mid()), q.spreadSimulated());
-        }).orElseGet(() -> new QuoteDto(symbol.toUpperCase(), null, null, null, null, null, "NONE", DataStatus.UNAVAILABLE, null, false));
+                q.spread().toPlainString(), q.asOf(), q.source(), status(inst, fresh ? DataStatus.LIVE : DataStatus.STALE),
+                dayChange(symbol, q.mid()), q.spreadSimulated(), hours.reopensAt(inst));
+        }).orElseGet(() -> new QuoteDto(inst.symbol(), null, null, null, null, null, "NONE", DataStatus.UNAVAILABLE, null, false, null));
     }
 
     @GetMapping("/market/status")
