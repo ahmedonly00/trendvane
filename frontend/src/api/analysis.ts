@@ -11,6 +11,7 @@ export interface Interpretation {
   risks: string[]
   limitations: string[]
 }
+export interface Zone { low: string; high: string; touches: string }
 export interface Analysis {
   id: string
   symbol: string
@@ -24,7 +25,12 @@ export interface Analysis {
   takeProfit2: string | null
   riskReward: string | null
   confluenceScore: number | null
-  facts: Record<string, unknown> & { noTradeReasons?: string[]; setup?: { confluenceBand?: string; confluenceFactors?: string[] } }
+  facts: Record<string, unknown> & {
+    noTradeReasons?: string[]
+    setup?: { confluenceBand?: string; confluenceFactors?: string[] }
+    zones?: { support: Zone[]; resistance: Zone[] }
+    fairValueGaps?: { type: 'BULLISH' | 'BEARISH'; low: string; high: string }[]
+  }
   interpretation: Interpretation
   interpretationSource: 'LLM' | 'TEMPLATE'
   model: string | null

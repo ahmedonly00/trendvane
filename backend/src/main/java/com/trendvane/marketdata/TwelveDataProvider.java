@@ -96,12 +96,14 @@ class TwelveDataProvider implements MarketDataProvider {
 
     static String interval(Timeframe tf) {
         return switch (tf) {
+            case M1 -> "1min";
             case M5 -> "5min";
             case M15 -> "15min";
             case M30 -> "30min";
             case H1 -> "1h";
             case H4 -> "4h";
             case D1 -> "1day";
+            case W1 -> "1week";
         };
     }
 

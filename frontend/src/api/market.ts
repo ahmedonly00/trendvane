@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from './client'
 
 export type DataStatus = 'LIVE' | 'STALE' | 'UNAVAILABLE' | 'CLOSED'
-export const TIMEFRAMES = ['M5', 'M15', 'M30', 'H1', 'H4', 'D1'] as const
+export const TIMEFRAMES = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'] as const
 export type Timeframe = (typeof TIMEFRAMES)[number]
 
 export interface Instrument {

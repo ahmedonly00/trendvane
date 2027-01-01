@@ -37,6 +37,9 @@ class SwingsLevelsTest {
         Levels.SupportResistance sr = Levels.around(swings, 103, 0.5, 3);
         assertThat(sr.supports().getFirst().price()).isCloseTo(100.1, within(1e-9));
         assertThat(sr.supports().getFirst().touches()).isEqualTo(2);
+        assertThat(sr.supports().getFirst().low()).isEqualTo(100.0); // the zone spans the clustered swings
+        assertThat(sr.supports().getFirst().high()).isEqualTo(100.2);
+        assertThat(sr.resistances().getFirst().low()).isEqualTo(105.0); // one swing: a zone of zero height
         assertThat(sr.supports()).extracting(Levels.Level::price).containsExactly(100.1, 95.0);
         assertThat(sr.resistances()).extracting(Levels.Level::price).containsExactly(105.0, 110.0);
     }
