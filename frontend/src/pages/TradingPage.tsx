@@ -113,7 +113,7 @@ function OrderTicket({ prefill }: { prefill?: OrderTicketPrefill }) {
       {inst && <p className="text-xs text-slate-500">Lot = {inst.symbol === 'BTCUSD' || inst.symbol === 'ETHUSD' ? '1 coin' : 'standard contract'}. Stop loss is required.</p>}
       {quote.data?.marketReopensAt && (
         <p role="status" className="text-xs text-slate-300">
-          The {symbol} market is closed for the weekend. It reopens {new Date(quote.data.marketReopensAt).toLocaleString(undefined, { weekday: 'long', hour: '2-digit', minute: '2-digit' })} your time.
+          The {symbol} market is closed for {quote.data.marketClosedFor ?? 'now'}. It reopens {new Date(quote.data.marketReopensAt).toLocaleString(undefined, { weekday: 'long', hour: '2-digit', minute: '2-digit' })} your time.
         </p>
       )}
       {quote.data?.spreadSimulated && <p className="text-xs text-amber-300">Spread is simulated: the data plan gives a last price only, so fills use that price ± a fixed spread.</p>}

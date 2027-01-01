@@ -263,7 +263,7 @@ public class TradingService {
             Integer.class, accountId, inst.symbol(), side, req.volume(), key) > 0;
         return new RiskEngine.Context(halted(), profile.killSwitch(), status, inst, quote, atrH1(inst.symbol()),
             quoteToUsd(inst).orElse(null), equity, profile, open.size(), existing,
-            realisedToday.add(unrealised.orElse(BigDecimal.ZERO)), duplicate, Instant.now(), hours.reopensAt(inst));
+            realisedToday.add(unrealised.orElse(BigDecimal.ZERO)), duplicate, Instant.now(), hours.closure(inst).orElse(null));
     }
 
     private Optional<OrderDto> byKey(UUID userId, String key, String hash) {
@@ -352,9 +352,9 @@ public class TradingService {
         }
         OpenPos p = openPos(r);
         Instrument inst = instruments.require(p.symbol());
-        Instant reopens = hours.reopensAt(inst);
-        if (reopens != null) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "RISK_MARKET_CLOSED", MarketHours.closedMessage(inst.symbol(), reopens));
+        Optional<MarketHours.Closure> closed = hours.closure(inst);
+        if (closed.isPresent()) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "RISK_MARKET_CLOSED", closed.get().message(inst.symbol()));
         }
         BigDecimal price = markPrice(p, inst).orElseThrow(() -> new ApiException(HttpStatus.UNPROCESSABLE_CONTENT,
             "RISK_STALE_PRICE", "No fresh price available; the position was not closed."));
@@ -393,7 +393,7 @@ public class TradingService {
         for (Map<String, Object> r : rows) {
             OpenPos p = openPos(r);
             Instrument inst = instruments.require(p.symbol());
-            if (!hours.isOpen(inst)) continue; // weekend: stops and targets wait for the market to open
+            if (!hours.isOpen(inst)) continue; // weekend or holiday: stops and targets wait for the market to open
             Optional<Quote> q = market.quote(p.symbol()).filter(x -> x.isFresh(RiskEngine.maxQuoteAge(inst), Instant.now()));
             if (q.isEmpty()) continue; // stale price: never close on a guess
             BigDecimal mark = p.buy() ? q.get().bid() : q.get().ask();

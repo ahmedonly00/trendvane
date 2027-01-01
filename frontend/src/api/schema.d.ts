@@ -693,6 +693,7 @@ export interface components {
             /** @enum {string} */
             dataStatus?: "LIVE" | "STALE" | "UNAVAILABLE" | "CLOSED";
             dayChangePct?: string;
+            marketClosedFor?: string;
             /** Format: date-time */
             marketReopensAt?: string;
             mid?: string;

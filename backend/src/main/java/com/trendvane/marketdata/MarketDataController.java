@@ -44,9 +44,10 @@ class MarketDataController {
                      List<CandleDto> candles) {
     }
 
-    /** marketReopensAt is set only while dataStatus is CLOSED. */
+    /** marketReopensAt and marketClosedFor ("the weekend", "New Year's Day") are set only while dataStatus is CLOSED. */
     record QuoteDto(String symbol, String bid, String ask, String mid, String spread, Instant asOf, String source,
-                    DataStatus dataStatus, String dayChangePct, boolean spreadSimulated, Instant marketReopensAt) {
+                    DataStatus dataStatus, String dayChangePct, boolean spreadSimulated, Instant marketReopensAt,
+                    String marketClosedFor) {
     }
 
     @GetMapping("/instruments/{symbol}/candles")
@@ -61,12 +62,14 @@ class MarketDataController {
     @GetMapping("/instruments/{symbol}/quote")
     QuoteDto quote(@PathVariable String symbol) {
         Instrument inst = instruments.require(symbol);
+        MarketHours.Closure closed = hours.closure(inst).orElse(null);
         return market.quote(symbol).map(q -> {
             boolean fresh = q.isFresh(Duration.ofMinutes(2), Instant.now());
             return new QuoteDto(q.symbol(), q.bid().toPlainString(), q.ask().toPlainString(), q.mid().toPlainString(),
                 q.spread().toPlainString(), q.asOf(), q.source(), status(inst, fresh ? DataStatus.LIVE : DataStatus.STALE),
-                dayChange(symbol, q.mid()), q.spreadSimulated(), hours.reopensAt(inst));
-        }).orElseGet(() -> new QuoteDto(inst.symbol(), null, null, null, null, null, "NONE", DataStatus.UNAVAILABLE, null, false, null));
+                dayChange(symbol, q.mid()), q.spreadSimulated(),
+                closed == null ? null : closed.reopensAt(), closed == null ? null : closed.reason());
+        }).orElseGet(() -> new QuoteDto(inst.symbol(), null, null, null, null, null, "NONE", DataStatus.UNAVAILABLE, null, false, null, null));
     }
 
     @GetMapping("/market/status")
