@@ -5,7 +5,7 @@ This is an internal demo. Use these points to set expectations; the decision log
 ## Not built
 | Item | Status |
 |---|---|
-| Strategy builder and backtester (Phase 4, MVP-stretch) | Not started. |
+| Walk-forward, out-of-sample tests, strategy versions, natural-language strategy drafting | Not started (Phase 4 full). Calibrating the analysis score from backtests needs them. |
 | Provider health beyond "configured" | The admin page shows which feeds have keys, not live error rates. |
 
 Paper account reset, the position-size helper and the admin page were added on 18 Dec 2026. A reset keeps the order log; closed positions start over with the new account. The size helper suggests the largest volume that passes the risk-per-trade, max-lot and exposure checks; the order still goes through every risk check.
@@ -19,6 +19,14 @@ Paper account reset, the position-size helper and the admin page were added on 1
 - Polling every few seconds, no WebSocket streaming. No M1 or W1 candles. Data checks cover stale bars and quotes, not gaps.
 - Binance public data is geo-restricted in some regions.
 - **Licence**: free-plan data is for personal or internal use. A public launch needs a display licence.
+
+## Backtests
+- Up to **5,000 recent bars** per run (about 10 months of H1 forex, 7 of crypto): one Twelve Data request, or five Binance pages. Stored history grows as it is fetched.
+- One position at a time, market entries at the next bar's open, stop assumed first when a bar touches both levels, a gap through the stop fills at the open. No partial fills, no pending orders, no trading-hours filter inside the replay.
+- Costs are fixed per run (defaults per asset class, or set by the user); no variable spreads or financing (swap) costs.
+- Drawdown is measured on closed trades, not bar by bar.
+- Strategies cannot be edited; save a new one. Deleting a strategy keeps its past backtests.
+- A result with fewer than 30 trades carries a warning; none of it predicts future results.
 
 ## Analysis
 - The rule score is **uncalibrated**: a rule count, not a probability. Calibrating it needs a backtester.

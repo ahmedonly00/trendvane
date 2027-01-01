@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service;
 public class MarketDataService {
 
     private static final Logger log = LoggerFactory.getLogger(MarketDataService.class);
-    public static final int MAX_LIMIT = 1000;
+    public static final int MAX_LIMIT = 5000; // backtests replay up to 5000 bars; charts ask for 300
 
     private final InstrumentService instruments;
     private final List<MarketDataProvider> providers;
