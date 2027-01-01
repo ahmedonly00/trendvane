@@ -6,14 +6,13 @@ This is an internal demo. Use these points to set expectations; the decision log
 | Item | Status |
 |---|---|
 | Walk-forward, out-of-sample tests, strategy versions, natural-language strategy drafting | Not started (Phase 4 full). Calibrating the analysis score from backtests needs them. |
-| Provider health beyond "configured" | The admin page shows which feeds have keys, not live error rates. |
 
 Paper account reset, the position-size helper and the admin page were added on 18 Dec 2026. A reset keeps the order log; closed positions start over with the new account. The size helper suggests the largest volume that passes the risk-per-trade, max-lot and exposure checks; the order still goes through every risk check.
 
 ## Market data
 - **Indices (US30, NAS100, SPX500)** show "No market data". They need a paid Twelve Data plan (SPX: Pro, NDX: Grow) or a broker feed.
 - **Forex and gold spreads are simulated**: the free plan gives a last price only, so bid/ask = price ± a fixed spread (FX 1 pip, gold 0.30). This is labelled on screen.
-- **Rate limits**: Twelve Data free plan, 8 requests/minute and 800/day, shared by all users. Over the limit the app shows stale or unavailable data; it never estimates. Our counter uses clock minutes while Twelve Data counts a rolling minute, so a burst across a minute boundary can still get an HTTP 429 from them (handled the same way). Open forex or gold paper positions use part of the daily budget all day.
+- **Rate limits**: Twelve Data free plan, 8 requests/minute and 800/day, shared by all users. Over the limit the app shows stale or unavailable data; it never estimates. Our counter is a rolling 60-second window shared by all instances, so a burst across a minute boundary stays within the plan. Open forex or gold paper positions use part of the daily budget all day.
 - **Market hours (our own rule)**: forex, gold and indices trade in trading days of 17:00 to 17:00 New York time. The weekend (Friday 17:00 to Sunday 17:00; 22:00 UTC in winter, 21:00 in summer) and the holidays in `trendvane.market.holidays` (Christmas Day and New Year's Day through 2030) are closed, even though Twelve Data keeps quoting. While closed, prices show MARKET CLOSED with the reason, analyses say No trade, and new orders, manual closes, stop/target fills and kill-switch closes wait for the open. **Not modelled:** Good Friday and other US exchange holidays for indices and gold, early closes (24 and 31 Dec), and the indices' daily breaks. Add dates to `trendvane.market.holidays` as needed.
 - **Timestamps**: Twelve Data prices are stamped to the minute, so their staleness limit is 90 s (crypto 10 s).
 - BTC and ETH prices stream from Binance (top of book, cached for 3 s; if the stream drops, quotes fall back to the REST call and it reconnects). Forex and gold are still polled from Twelve Data every 20 s: streaming them needs a paid plan. The server pushes price changes to the open page once a second (at most 3 streams per user, 10 instruments each, 5 minutes per connection before a reconnect); the page polls every 5 s while its stream is down. Data checks cover stale bars and quotes, not gaps.
@@ -56,4 +55,5 @@ Paper account reset, the position-size helper and the admin page were added on 1
 - Settings lists each signed-in browser (named from its User-Agent, with its IP address and times) and can sign any of them out, or all but this one. Signing out, a password change or reset take effect at once: access tokens carry their session id and a signed-out session's tokens are refused (checked in Redis on every request, so a Redis outage also stops signed-in requests). The browser and address of old sign-ins stay in the database with their refresh tokens; nothing deletes them yet.
 - Emails go to Mailpit in dev; set `MAIL_*` in `.env` for a real provider (README, Email).
 - Single-machine Docker Compose; no deployment, backups or monitoring set up.
-- Backend dependency vulnerability scanning is not set up; the frontend's `npm audit` showed 0 known vulnerabilities on 18 Dec 2026.
+- CI scans dependencies on every change: `npm audit` for the frontend and OSV-Scanner for the Maven dependencies (transitive included). Both are report-only until a baseline is triaged.
+- Provider health on the Admin page is the last success and last error per feed plus the Twelve Data budget used; there is no alerting when a feed fails.

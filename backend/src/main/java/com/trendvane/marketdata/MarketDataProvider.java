@@ -20,6 +20,11 @@ interface MarketDataProvider {
 
     Quote quote(Instrument instrument);
 
+    /** Provider-specific figures for the admin health view, such as request budget use. */
+    default java.util.Map<String, Object> details() {
+        return java.util.Map.of();
+    }
+
     /** How long a quote is served from cache. */
     default Duration quoteTtl() {
         return Duration.ofSeconds(3);

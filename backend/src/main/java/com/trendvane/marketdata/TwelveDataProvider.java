@@ -12,8 +12,10 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -109,11 +111,34 @@ class TwelveDataProvider implements MarketDataProvider {
 
     /** Shared budget across all app instances, so the plan limit returns UNAVAILABLE/STALE instead of a vendor 429. */
     void acquire() {
-        long minute = Instant.now().getEpochSecond() / 60;
-        if (over("md:td:min:" + minute, PER_MINUTE, Duration.ofSeconds(70))
-            || over("md:td:day:" + LocalDate.now(ZoneOffset.UTC), PER_DAY, Duration.ofHours(25))) {
+        acquire(Instant.now());
+    }
+
+    void acquire(Instant now) {
+        // rolling 60 s window: a per-calendar-minute counter would allow twice the limit across a minute boundary
+        Long admitted = redis.execute(WINDOW, List.of(MINUTE_KEY), String.valueOf(now.toEpochMilli()), "60000",
+            String.valueOf(PER_MINUTE), UUID.randomUUID().toString());
+        if (admitted == null || admitted == 0
+            || over("md:td:day:" + LocalDate.ofInstant(now, ZoneOffset.UTC), PER_DAY, Duration.ofHours(25))) {
             throw new ProviderException("Twelve Data request budget reached");
         }
+    }
+
+    static final String MINUTE_KEY = "md:td:window";
+    private static final RedisScript<Long> WINDOW = RedisScript.of("""
+        redis.call('ZREMRANGEBYSCORE', KEYS[1], 0, tonumber(ARGV[1]) - tonumber(ARGV[2]))
+        if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[3]) then return 0 end
+        redis.call('ZADD', KEYS[1], ARGV[1], ARGV[4])
+        redis.call('PEXPIRE', KEYS[1], ARGV[2])
+        return 1""", Long.class);
+
+    @Override
+    public Map<String, Object> details() {
+        long now = System.currentTimeMillis();
+        Long minute = redis.opsForZSet().count(MINUTE_KEY, now - 60_000, now);
+        String day = redis.opsForValue().get("md:td:day:" + LocalDate.now(ZoneOffset.UTC));
+        return Map.of("requestsLastMinute", minute == null ? 0 : minute, "perMinuteLimit", PER_MINUTE,
+            "requestsToday", day == null ? 0 : Long.parseLong(day), "perDayLimit", PER_DAY);
     }
 
     private boolean over(String key, int limit, Duration ttl) {

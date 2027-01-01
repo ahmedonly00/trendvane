@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import type { AdminUsers } from '../api/admin'
+import type { AdminUsers, ProviderHealth, Providers } from '../api/admin'
 
 export function AdminPage() {
   const { user } = useAuth()
   const qc = useQueryClient()
   const isAdmin = user?.role === 'ADMIN'
   const halt = useQuery({ queryKey: ['admin', 'halt'], queryFn: () => api<{ halted: boolean }>('/admin/trading-halt'), enabled: isAdmin })
-  const providers = useQuery({ queryKey: ['admin', 'providers'], queryFn: () => api<{ providers: Record<string, boolean> }>('/market/status'), enabled: isAdmin })
+  const providers = useQuery({ queryKey: ['admin', 'providers'], queryFn: () => api<Providers>('/admin/providers'), enabled: isAdmin, refetchInterval: 30_000 })
   const [page, setPage] = useState(0)
   const users = useQuery({
     queryKey: ['admin', 'users', page], queryFn: () => api<AdminUsers>(`/admin/users?page=${page}`),
@@ -54,14 +54,10 @@ export function AdminPage() {
         </section>
         <section className="card space-y-2 p-4">
           <h2 className="font-medium text-white">Market data providers</h2>
-          <ul className="space-y-1 text-sm">
-            {Object.entries(providers.data?.providers ?? {}).sort().map(([name, ok]) => (
-              <li key={name} className="flex justify-between">
-                <span className="text-slate-300">{name}</span>
-                <span className={ok ? 'text-emerald-300' : 'text-slate-500'}>{ok ? 'configured' : 'not configured'}</span>
-              </li>
-            ))}
+          <ul className="space-y-2 text-sm" data-testid="provider-health">
+            {(providers.data?.providers ?? []).map((p) => <ProviderRow key={p.id} p={p} />)}
           </ul>
+          {providers.data && <p className="text-xs text-slate-500">Binance live stream: {providers.data.binanceStream.toLowerCase()}</p>}
         </section>
       </div>
       <section className="card">
@@ -94,5 +90,29 @@ export function AdminPage() {
         </div>
       </section>
     </div>
+  )
+}
+
+const ago = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : 'never')
+
+/** Healthy when the last call succeeded after the last failure. */
+function ProviderRow({ p }: { p: ProviderHealth }) {
+  const failing = !!p.lastError && (!p.lastSuccess || Date.parse(p.lastError) > Date.parse(p.lastSuccess))
+  const state = !p.configured ? ['not configured', 'text-slate-500'] : failing ? ['failing', 'text-rose-300'] : p.lastSuccess ? ['ok', 'text-emerald-300'] : ['no calls yet', 'text-slate-400']
+  const d = p.details as { requestsLastMinute?: number; perMinuteLimit?: number; requestsToday?: number; perDayLimit?: number }
+  return (
+    <li>
+      <div className="flex justify-between">
+        <span className="text-slate-300">{p.id}</span>
+        <span className={state[1]}>{state[0]}</span>
+      </div>
+      {p.configured && (
+        <p className="text-xs text-slate-500">
+          Last success {ago(p.lastSuccess)}
+          {p.lastError && <> · last error {ago(p.lastError)}: {p.lastErrorMessage}</>}
+          {d.perMinuteLimit !== undefined && <> · {d.requestsLastMinute}/{d.perMinuteLimit} requests this minute, {d.requestsToday}/{d.perDayLimit} today</>}
+        </p>
+      )}
+    </li>
   )
 }

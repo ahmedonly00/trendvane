@@ -14,3 +14,16 @@ export interface AdminUsers {
   size: number
   users: AdminUser[]
 }
+
+export interface ProviderHealth {
+  id: string
+  configured: boolean
+  lastSuccess: string | null
+  lastError: string | null
+  lastErrorMessage: string | null
+  details: Record<string, unknown>
+}
+export interface Providers {
+  providers: ProviderHealth[]
+  binanceStream: 'CONNECTED' | 'RECONNECTING' | 'OFF'
+}

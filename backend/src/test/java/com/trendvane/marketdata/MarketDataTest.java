@@ -118,4 +118,21 @@ class MarketDataTest {
         mvc.perform(get("/api/v1/instruments").header("Authorization", auth))
             .andExpect(jsonPath("$.length()").value(13));
     }
+
+    @Test
+    void adminSeesEachProvidersLastSuccessAndFailure() throws Exception {
+        when(binance.candles(any(), any(), anyInt())).thenReturn(hourly(5, false));
+        mvc.perform(get("/api/v1/instruments/BTCUSD/candles?tf=H1").header("Authorization", auth));
+        when(binance.quote(any())).thenThrow(new ProviderException("Binance request failed: HTTP 451"));
+        mvc.perform(get("/api/v1/instruments/BTCUSD/quote").header("Authorization", auth));
+
+        String admin = TestAuth.adminBearer(mvc);
+        mvc.perform(get("/api/v1/admin/providers").header("Authorization", admin))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.binanceStream").value("OFF")) // disabled in tests
+            .andExpect(jsonPath("$.providers[?(@.id=='BINANCE')].lastSuccess").isNotEmpty())
+            .andExpect(jsonPath("$.providers[?(@.id=='BINANCE')].lastErrorMessage").value("Binance request failed: HTTP 451"))
+            .andExpect(jsonPath("$.providers[?(@.id=='TWELVEDATA')].details.perMinuteLimit").value(TwelveDataProvider.PER_MINUTE));
+        mvc.perform(get("/api/v1/admin/providers").header("Authorization", auth)).andExpect(status().isForbidden());
+    }
 }
