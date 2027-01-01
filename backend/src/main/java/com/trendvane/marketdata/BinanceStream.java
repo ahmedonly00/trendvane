@@ -53,6 +53,7 @@ class BinanceStream implements WebSocket.Listener {
     volatile Map<String, String> bySymbol = Map.of(); // BTCUSDT -> BTCUSD
     private volatile long backoffSeconds = 5;
     private volatile boolean stopped;
+    volatile boolean connected;
 
     BinanceStream(@Value("${trendvane.market.binance.stream-url:wss://data-stream.binance.vision}") String url,
                   MarketDataService market, InstrumentService instruments, ObjectMapper json) {
@@ -87,6 +88,7 @@ class BinanceStream implements WebSocket.Listener {
     }
 
     private void retry(String why) {
+        connected = false;
         if (stopped) return;
         log.warn("Binance stream {}; reconnecting in {} s (quotes use REST meanwhile)", why, backoffSeconds);
         reconnects.schedule(this::connect, backoffSeconds, TimeUnit.SECONDS);
@@ -97,6 +99,7 @@ class BinanceStream implements WebSocket.Listener {
     public void onOpen(WebSocket ws) {
         log.info("Binance stream connected for {}", bySymbol.values());
         backoffSeconds = 5;
+        connected = true;
         ws.request(1);
     }
 

@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/v1/admin/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["providers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/reconcile": {
         parameters: {
             query?: never;
@@ -1187,6 +1203,22 @@ export interface components {
             unrealisedPnl?: string;
             volume?: string;
         };
+        ProviderHealth: {
+            configured?: boolean;
+            details?: {
+                [key: string]: unknown;
+            };
+            id?: string;
+            /** Format: date-time */
+            lastError?: string;
+            lastErrorMessage?: string;
+            /** Format: date-time */
+            lastSuccess?: string;
+        };
+        ProvidersDto: {
+            binanceStream?: string;
+            providers?: components["schemas"]["ProviderHealth"][];
+        };
         PushEndpoint: {
             endpoint: string;
         };
@@ -1345,6 +1377,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProvidersDto"];
+                };
+            };
+        };
+    };
     reconcile: {
         parameters: {
             query?: never;

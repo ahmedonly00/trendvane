@@ -81,3 +81,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cd frontend && npm audit --audit-level=high
+      # backend: known vulnerabilities in the Maven dependencies, transitive ones included (OSV database, no key)
+      - name: Backend dependency scan
+        if: always()
+        run: |
+          go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest
+          "$(go env GOPATH)/bin/osv-scanner" scan source --lockfile backend/pom.xml

@@ -13,7 +13,7 @@ Every price, level and indicator comes from deterministic code. The AI (Claude) 
 | Paper trading | Market, limit and stop orders with a mandatory stop, commission per fill, stops that fill at the market after a gap, 13 deterministic risk checks, a position-size helper, idempotent orders, stop/target marking every 5 s, manual close, account reset, kill switch, ledger reconciliation |
 | Backtests | Rule strategies (indicator conditions, stop in ATR, target in R, risk %) replayed over up to 5,000 recent candles with spread, slippage and commission: net P&L, win rate, profit factor, drawdown, expectancy, equity curve and trade list |
 | Alerts and notifications | One-shot price alerts (rises to / falls to), checked every 30 s on fresh prices of open markets; a hit shows in the header bell with a link to the market, and is sent by email and as a browser notification (each switchable in Settings) |
-| Admin | Admin page (for `ADMIN_EMAILS` users): trading halt for everyone, ledger check, data-feed status, user list |
+| Admin | Admin page (for `ADMIN_EMAILS` users): trading halt for everyone, ledger check, data-feed health (last success and error per feed, Twelve Data budget, Binance stream), user list |
 | Watchlist and dashboard | Last price, day change, recent analyses, account summary |
 
 Not in this build: see [docs/known-limitations.md](docs/known-limitations.md).

@@ -5,6 +5,24 @@
     "version" : "v0"
   },
   "paths" : {
+    "/api/v1/admin/providers" : {
+      "get" : {
+        "operationId" : "providers",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProvidersDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "market-admin-controller" ]
+      }
+    },
     "/api/v1/admin/reconcile" : {
       "post" : {
         "operationId" : "reconcile",
@@ -2651,6 +2669,46 @@
           },
           "volume" : {
             "type" : "string"
+          }
+        }
+      },
+      "ProviderHealth" : {
+        "type" : "object",
+        "properties" : {
+          "configured" : {
+            "type" : "boolean"
+          },
+          "details" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "lastError" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastErrorMessage" : {
+            "type" : "string"
+          },
+          "lastSuccess" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ProvidersDto" : {
+        "type" : "object",
+        "properties" : {
+          "binanceStream" : {
+            "type" : "string"
+          },
+          "providers" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ProviderHealth"
+            }
           }
         }
       },

@@ -161,6 +161,16 @@ class TwelveDataProviderTest {
     }
 
     @Test
+    void budgetIsARollingMinuteNotACalendarMinute() {
+        Instant t = Instant.parse("2027-01-01T12:00:59Z");
+        for (int i = 0; i < TwelveDataProvider.PER_MINUTE; i++) provider.acquire(t);
+        // a calendar-minute counter would start again at 12:01:00 and let 8 more through
+        assertThatThrownBy(() -> provider.acquire(t.plusSeconds(2))).isInstanceOf(ProviderException.class);
+        provider.acquire(t.plusSeconds(61)); // the first 8 have left the window
+        assertThat(provider.details()).containsEntry("perMinuteLimit", TwelveDataProvider.PER_MINUTE);
+    }
+
+    @Test
     void unconfiguredProviderNeverCallsTheVendor() {
         var off = new TwelveDataProvider("http://127.0.0.1:" + server.getAddress().getPort(), "", redis);
         assertThat(off.isConfigured()).isFalse();

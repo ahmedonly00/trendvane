@@ -53,7 +53,9 @@ public class MarketDataService {
                 List<Candle> fetched = CandleValidator.clean(inst.symbol(), tf, provider.candles(inst, tf, Math.min(want, MAX_LIMIT)));
                 store.upsert(inst.symbol(), tf, provider.sourceLabel(), fetched);
                 redis.opsForValue().set(syncKey, String.valueOf(n), provider.candleTtl(tf));
+                note(provider, null);
             } catch (ProviderException e) {
+                note(provider, e.getMessage());
                 log.warn("Candle fetch failed for {} {}: {}", inst.symbol(), tf, e.getMessage());
                 error = "Market data provider unavailable";
             }
@@ -97,11 +99,35 @@ public class MarketDataService {
                 return Optional.empty();
             }
             cacheQuote(q, provider.quoteTtl());
+            note(provider, null);
             return Optional.of(q);
         } catch (ProviderException e) {
+            note(provider, e.getMessage());
             log.warn("Quote fetch failed for {}: {}", inst.symbol(), e.getMessage());
             return Optional.empty();
         }
+    }
+
+    public record ProviderHealth(String id, boolean configured, Instant lastSuccess, Instant lastError, String lastErrorMessage,
+                                 Map<String, Object> details) {
+    }
+
+    /** Last success and last failure per provider, shared across instances through Redis. */
+    private void note(MarketDataProvider p, String error) {
+        String now = String.valueOf(System.currentTimeMillis());
+        if (error == null) redis.opsForHash().put("md:health:" + p.id(), "ok", now);
+        else redis.opsForHash().putAll("md:health:" + p.id(), Map.of("err", now, "msg", error.length() > 200 ? error.substring(0, 200) : error));
+    }
+
+    public List<ProviderHealth> health() {
+        return providers.stream().map(p -> {
+            Map<Object, Object> h = redis.opsForHash().entries("md:health:" + p.id());
+            return new ProviderHealth(p.id(), p.isConfigured(), at(h.get("ok")), at(h.get("err")), (String) h.get("msg"), p.details());
+        }).toList();
+    }
+
+    private static Instant at(Object millis) {
+        return millis == null ? null : Instant.ofEpochMilli(Long.parseLong((String) millis));
     }
 
     public Map<String, Boolean> providerStatus() {
