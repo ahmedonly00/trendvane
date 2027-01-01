@@ -48,6 +48,7 @@ services:
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
       SERVER_FORWARD_HEADERS_STRATEGY: native
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-false}   # true only for local development
   frontend:
     build: ./frontend
     profiles: ["app"]

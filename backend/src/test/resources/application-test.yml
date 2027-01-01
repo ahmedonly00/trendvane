@@ -7,4 +7,6 @@ trendvane:
   clock:
     fixed: 2026-12-16T12:00:00Z   # a Wednesday: market-hours rules see an open market whatever day the tests run
 springdoc:
+  api-docs:
+    enabled: true                   # OpenApiContractTest reads it
   writer-with-order-by-keys: true   # stable key order for the committed docs/api/openapi.json

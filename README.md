@@ -37,6 +37,7 @@ docker compose --profile app up -d --build
 | `TWELVEDATA_API_KEY` | Forex and gold | Those instruments show "No market data" |
 | `ANTHROPIC_API_KEY` | AI explanations (model `claude-haiku-5-5`) | Analyses use a template summary, labelled "AI unavailable" |
 | `ADMIN_EMAILS` | Comma-separated emails that get the ADMIN role when they register (Admin page) | No admins |
+| `API_DOCS_ENABLED` | `true` serves the API description at `/v3/api-docs` and Swagger UI at `/swagger-ui.html` (backend port 8081). Developer machines only. | Both answer 404 (default) |
 
 Crypto needs no key. Keys live in `.env` only, which git ignores. Never put a key in `.env.example`.
 
