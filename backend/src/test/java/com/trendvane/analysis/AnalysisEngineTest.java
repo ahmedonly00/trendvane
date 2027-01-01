@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 class AnalysisEngineTest {
 
     private static AnalysisEngine.Result run(List<Candle> bars, Quote q) {
-        return AnalysisEngine.evaluate(BTC, Timeframe.H1, Timeframe.H4, bars, bars, q, Instant.now());
+        return AnalysisEngine.evaluate(BTC, Timeframe.H1, Timeframe.H4, bars, bars, q, Instant.now(), true);
     }
 
     @SuppressWarnings("unchecked")
@@ -33,6 +33,16 @@ class AnalysisEngineTest {
         assertThat(r.status()).isEqualTo(AnalysisEngine.Status.NO_TRADE);
         assertThat(r.noTradeReasons()).contains("RANGE_NO_EDGE");
         assertThat(r.facts()).containsKey("scenarios"); // scenarios exist even with no trade
+    }
+
+    @Test
+    void closedMarketNeverProducesASetup() {
+        List<Candle> up = Fixtures.hourly(300, Fixtures.UP);
+        AnalysisEngine.Result r = AnalysisEngine.evaluate(BTC, Timeframe.H1, Timeframe.H4, up, up,
+            Fixtures.quote(up.getLast().close().doubleValue()), Instant.now(), false);
+        assertThat(r.status()).isEqualTo(AnalysisEngine.Status.NO_TRADE);
+        assertThat(r.noTradeReasons()).contains("MARKET_CLOSED");
+        assertThat(r.facts()).containsKey("noTradeReasons");
     }
 
     @Test

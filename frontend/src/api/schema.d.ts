@@ -547,7 +547,7 @@ export interface components {
         };
         IndicatorsDto: {
             /** @enum {string} */
-            dataStatus?: "LIVE" | "STALE" | "UNAVAILABLE";
+            dataStatus?: "LIVE" | "STALE" | "UNAVAILABLE" | "CLOSED";
             series?: {
                 [key: string]: number[];
             };
@@ -691,8 +691,10 @@ export interface components {
             ask?: string;
             bid?: string;
             /** @enum {string} */
-            dataStatus?: "LIVE" | "STALE" | "UNAVAILABLE";
+            dataStatus?: "LIVE" | "STALE" | "UNAVAILABLE" | "CLOSED";
             dayChangePct?: string;
+            /** Format: date-time */
+            marketReopensAt?: string;
             mid?: string;
             source?: string;
             spread?: string;
@@ -731,7 +733,7 @@ export interface components {
             asOf?: string;
             candles?: components["schemas"]["CandleDto"][];
             /** @enum {string} */
-            dataStatus?: "LIVE" | "STALE" | "UNAVAILABLE";
+            dataStatus?: "LIVE" | "STALE" | "UNAVAILABLE" | "CLOSED";
             message?: string;
             source?: string;
             symbol?: string;

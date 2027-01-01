@@ -20,7 +20,7 @@ class RiskEngineTest {
     // ask 100.10, ATR 2 -> min stop distance 0.2; equity 10,000 -> max risk 100 USD, max BTC notional 2,000 USD
     static final RiskEngine.Context OK = new RiskEngine.Context(false, false, "ACTIVE", BTC,
         new Quote("BTCUSD", new BigDecimal("100.00"), new BigDecimal("100.10"), NOW, "BINANCE"), 2.0, BigDecimal.ONE,
-        new BigDecimal("10000"), DEFAULTS, 0, BigDecimal.ZERO, BigDecimal.ZERO, false, NOW);
+        new BigDecimal("10000"), DEFAULTS, 0, BigDecimal.ZERO, BigDecimal.ZERO, false, NOW, null);
 
     static RiskEngine.Intent buy(String vol, String sl, String tp) {
         return new RiskEngine.Intent("BUY", new BigDecimal(vol), new BigDecimal(sl), tp == null ? null : new BigDecimal(tp));
@@ -32,7 +32,8 @@ class RiskEngineTest {
 
     static RiskEngine.Context with(RiskEngine.Context c, boolean halted, boolean kill, String status, Quote q, Double atr,
                                    BigDecimal conv, int open, BigDecimal existing, BigDecimal today, boolean dup) {
-        return new RiskEngine.Context(halted, kill, status, c.inst(), q, atr, conv, c.equity(), c.profile(), open, existing, today, dup, c.now());
+        return new RiskEngine.Context(halted, kill, status, c.inst(), q, atr, conv, c.equity(), c.profile(), open, existing, today, dup, c.now(),
+            c.marketReopensAt());
     }
 
     final RiskEngine.Intent good = buy("1", "99.00", "103.00");
@@ -83,6 +84,20 @@ class RiskEngineTest {
         RiskEngine.Context c = with(OK, false, false, "ACTIVE", OK.quote(), 2.0, BigDecimal.ONE, 0, existing, BigDecimal.ZERO, false);
         assertThat(RiskEngine.evaluate(buy(s.volume(), "99.00", null), c).code()).isNull();
         assertThat(s.volume()).isEqualTo("0.14");
+    }
+
+    @Test
+    void closedMarketIsRefusedBeforeAnyPriceCheck() {
+        Instant sundayOpen = Instant.parse("2026-12-20T22:00:00Z");
+        RiskEngine.Context closed = new RiskEngine.Context(false, false, "ACTIVE", OK.inst(), OK.quote(), OK.atrH1(),
+            OK.quoteToUsd(), OK.equity(), OK.profile(), 0, BigDecimal.ZERO, BigDecimal.ZERO, false, NOW, sundayOpen);
+        RiskEngine.Decision d = RiskEngine.evaluate(good, closed);
+        assertThat(d.code()).isEqualTo("RISK_MARKET_CLOSED");
+        assertThat(d.detail()).isEqualTo("The BTCUSD market is closed for the weekend. It reopens Sunday 22:00 UTC.");
+        // halt and kill switch still win, so the user sees the reason they can act on first
+        assertThat(RiskEngine.evaluate(good, new RiskEngine.Context(true, false, "ACTIVE", OK.inst(), OK.quote(), OK.atrH1(),
+            OK.quoteToUsd(), OK.equity(), OK.profile(), 0, BigDecimal.ZERO, BigDecimal.ZERO, false, NOW, sundayOpen)).code())
+            .isEqualTo("RISK_TRADING_HALTED");
     }
 
     @Test

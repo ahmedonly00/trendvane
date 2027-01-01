@@ -148,6 +148,7 @@ export function MarketsPage() {
               {s && s.candles.length > 0 && (
                 <>
                   {s.dataStatus === 'STALE' && <p className="px-2 pb-2 text-xs text-amber-300">{s.message ?? 'Data may be out of date.'}</p>}
+                  {s.dataStatus === 'CLOSED' && <p className="px-2 pb-2 text-xs text-slate-400">Market closed for the weekend. The chart shows the provider's latest prices, which cannot be traded until it reopens.</p>}
                   <PriceChart candles={s.candles} indicators={indicators.data} precision={precision} overlays={overlays} lines={lines} />
                 </>
               )}

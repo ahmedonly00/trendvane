@@ -14,6 +14,7 @@ Paper account reset, the position-size helper and the admin page were added on 1
 - **Indices (US30, NAS100, SPX500)** show "No market data". They need a paid Twelve Data plan (SPX: Pro, NDX: Grow) or a broker feed.
 - **Forex and gold spreads are simulated**: the free plan gives a last price only, so bid/ask = price ± a fixed spread (FX 1 pip, gold 0.30). This is labelled on screen.
 - **Rate limits**: Twelve Data free plan, 8 requests/minute and 800/day, shared by all users. Over the limit the app shows stale or unavailable data; it never estimates. Open forex or gold paper positions use part of the daily budget all day.
+- **Weekend rule (our own)**: forex, gold and indices are closed from Friday 17:00 to Sunday 17:00 New York time (22:00 UTC in winter, 21:00 in summer), even though Twelve Data keeps quoting them. While closed, prices show MARKET CLOSED, analyses say No trade, and new orders, manual closes, stop/target fills and kill-switch closes wait for the open. **Public holidays (25 Dec, 1 Jan, …) are not modelled**, nor are the indices' daily breaks.
 - **Timestamps**: Twelve Data prices are stamped to the minute, so their staleness limit is 90 s (crypto 10 s).
 - Polling every few seconds, no WebSocket streaming. No M1 or W1 candles. Data checks cover stale bars and quotes, not gaps.
 - Binance public data is geo-restricted in some regions.

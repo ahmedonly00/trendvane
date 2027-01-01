@@ -7,5 +7,7 @@ public enum DataStatus {
     /** Data exists but is old: market closed or provider temporarily failing. */
     STALE,
     /** No provider configured/reachable and no stored data. Nothing is invented. */
-    UNAVAILABLE
+    UNAVAILABLE,
+    /** Market closed (weekend, see MarketHours): prices are the provider's latest values and cannot be traded. */
+    CLOSED
 }

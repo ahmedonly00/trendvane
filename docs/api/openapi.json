@@ -1156,7 +1156,7 @@
         "properties" : {
           "dataStatus" : {
             "type" : "string",
-            "enum" : [ "LIVE", "STALE", "UNAVAILABLE" ]
+            "enum" : [ "LIVE", "STALE", "UNAVAILABLE", "CLOSED" ]
           },
           "series" : {
             "type" : "object",
@@ -1551,10 +1551,14 @@
           },
           "dataStatus" : {
             "type" : "string",
-            "enum" : [ "LIVE", "STALE", "UNAVAILABLE" ]
+            "enum" : [ "LIVE", "STALE", "UNAVAILABLE", "CLOSED" ]
           },
           "dayChangePct" : {
             "type" : "string"
+          },
+          "marketReopensAt" : {
+            "type" : "string",
+            "format" : "date-time"
           },
           "mid" : {
             "type" : "string"
@@ -1681,7 +1685,7 @@
           },
           "dataStatus" : {
             "type" : "string",
-            "enum" : [ "LIVE", "STALE", "UNAVAILABLE" ]
+            "enum" : [ "LIVE", "STALE", "UNAVAILABLE", "CLOSED" ]
           },
           "message" : {
             "type" : "string"

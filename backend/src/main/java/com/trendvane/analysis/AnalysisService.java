@@ -5,6 +5,7 @@ import com.trendvane.instrument.Instrument;
 import com.trendvane.instrument.InstrumentService;
 import com.trendvane.marketdata.CandleSeries;
 import com.trendvane.marketdata.MarketDataService;
+import com.trendvane.marketdata.MarketHours;
 import com.trendvane.marketdata.Quote;
 import com.trendvane.marketdata.Timeframe;
 import com.trendvane.shared.Paged;
@@ -51,8 +52,10 @@ public class AnalysisService {
     private final RateLimiter rateLimiter;
     private final AuditService audit;
 
+    private final MarketHours hours;
+
     AnalysisService(MarketDataService market, InstrumentService instruments, LlmClient llm, JdbcTemplate jdbc,
-                    ObjectMapper json, RateLimiter rateLimiter, AuditService audit) {
+                    ObjectMapper json, RateLimiter rateLimiter, AuditService audit, MarketHours hours) {
         this.market = market;
         this.instruments = instruments;
         this.llm = llm;
@@ -60,6 +63,7 @@ public class AnalysisService {
         this.json = json;
         this.rateLimiter = rateLimiter;
         this.audit = audit;
+        this.hours = hours;
     }
 
     public AnalysisDto create(UUID userId, String symbol, String timeframe) {
@@ -75,7 +79,8 @@ public class AnalysisService {
         CandleSeries higher = htf == tf ? series : market.series(inst.symbol(), htf, 300);
         Quote quote = market.quote(inst.symbol()).orElse(null);
         long t0 = System.nanoTime();
-        AnalysisEngine.Result r = AnalysisEngine.evaluate(inst, tf, htf, series.completeCandles(), higher.completeCandles(), quote, Instant.now());
+        AnalysisEngine.Result r = AnalysisEngine.evaluate(inst, tf, htf, series.completeCandles(), higher.completeCandles(), quote, Instant.now(),
+            hours.isOpen(inst));
         Map<String, Object> facts = new LinkedHashMap<>(r.facts());
         facts.put("status", r.status().name());
         String factsJson = json.writeValueAsString(facts);
