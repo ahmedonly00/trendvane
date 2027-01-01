@@ -25,12 +25,22 @@ await p.waitForSelector(`${form} [role=alert]:has-text("already at or above")`)
 ok(true, 'an already-met level is refused')
 
 // just above and just below: whichever way the price moves, one fires
-await p.fill(`${form} label:has-text("Price") input`, String((mid + 0.02).toFixed(2)))
+// prices stream in and move, so read the price right before each try and try again if it passed the level meanwhile
+const setNear = async (offset) => {
+  for (let i = 0; i < 5; i++) {
+    const now = parseFloat((await p.textContent(`${form} p.font-mono`)).replace(/[^0-9.]/g, ''))
+    await p.fill(`${form} label:has-text("Price") input`, String((now + offset).toFixed(2)))
+    await p.click(`${form} button:has-text("Set alert")`)
+    const r = await Promise.race([p.waitForSelector(`${form} [role=status]:has-text("Alert set")`).then(() => 'set'),
+      p.waitForSelector(`${form} [role=alert]`).then(() => 'moved')])
+    if (r === 'set') return
+  }
+  throw new Error('price kept moving past the alert level')
+}
 await p.fill(`${form} label:has-text("Note") input`, 'e2e up')
-await p.click(`${form} button:has-text("Set alert")`); await p.waitForSelector(`${form} [role=status]:has-text("Alert set")`)
+await setNear(0.02)
 await p.click(`${form} button:has-text("Falls to")`)
-await p.fill(`${form} label:has-text("Price") input`, String((mid - 0.02).toFixed(2)))
-await p.click(`${form} button:has-text("Set alert")`); await p.waitForSelector(`${form} [role=status]:has-text("Alert set")`)
+await setNear(-0.02)
 await p.waitForSelector('[data-testid=active-alerts] li:has-text("falls to")')
 ok(await p.locator('[data-testid=active-alerts] li').count() === 2, 'two active alerts listed')
 

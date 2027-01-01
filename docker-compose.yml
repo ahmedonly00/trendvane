@@ -52,6 +52,8 @@ services:
       OANDA_API_URL: ${OANDA_API_URL:-https://api-fxpractice.oanda.com}
       TWELVEDATA_API_KEY: ${TWELVEDATA_API_KEY:-}
       BINANCE_API_URL: ${BINANCE_API_URL:-https://data-api.binance.vision}
+      BINANCE_STREAM_URL: ${BINANCE_STREAM_URL:-wss://data-stream.binance.vision}
+      BINANCE_STREAM_ENABLED: ${BINANCE_STREAM_ENABLED:-true}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
