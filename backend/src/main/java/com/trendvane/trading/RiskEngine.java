@@ -25,12 +25,12 @@ final class RiskEngine {
 
     /**
      * Everything the checks need, loaded under the account lock. Nullable fields mean "could not be loaded", except
-     * marketReopensAt, which is null while the instrument's market is open.
+     * marketClosure, which is null while the instrument's market is open.
      */
     record Context(boolean halted, boolean killSwitch, String accountStatus, Instrument inst, Quote quote, Double atrH1,
                    BigDecimal quoteToUsd, BigDecimal equity, RiskProfile profile, int openPositions,
                    BigDecimal existingNotionalUsd, BigDecimal todayPnlUsd, boolean recentDuplicate, Instant now,
-                   Instant marketReopensAt) {
+                   MarketHours.Closure marketClosure) {
     }
 
     record Decision(String code, String detail, Map<String, Object> snapshot) {
@@ -64,8 +64,8 @@ final class RiskEngine {
         if (c.killSwitch()) return reject("RISK_KILL_SWITCH", "Your kill switch is on. Turn it off to trade.", snap);
         if (!"ACTIVE".equals(c.accountStatus())) return reject("RISK_ACCOUNT_INVALID", "Account is not active.", snap);
         // before the price checks: the vendor keeps quoting at weekends, so a fresh price does not mean a tradable market
-        if (c.marketReopensAt() != null) {
-            return reject("RISK_MARKET_CLOSED", MarketHours.closedMessage(c.inst().symbol(), c.marketReopensAt()), snap);
+        if (c.marketClosure() != null) {
+            return reject("RISK_MARKET_CLOSED", c.marketClosure().message(c.inst().symbol()), snap);
         }
         Quote q = c.quote();
         if (q == null || !q.isFresh(maxQuoteAge(c.inst()), c.now()) || c.quoteToUsd() == null || c.equity() == null) {

@@ -33,7 +33,8 @@ export interface QuoteDto {
   dataStatus: DataStatus
   dayChangePct: string | null // decimal string, like prices
   spreadSimulated: boolean // vendor gave a last price only; bid/ask use a fixed spread
-  marketReopensAt: string | null // set while dataStatus is CLOSED (weekend)
+  marketReopensAt: string | null // set while dataStatus is CLOSED (weekend or market holiday)
+  marketClosedFor: string | null // "the weekend", "New Year's Day"…; set while CLOSED
 }
 export interface IndicatorsDto {
   symbol: string

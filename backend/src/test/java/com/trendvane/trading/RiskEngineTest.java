@@ -3,6 +3,7 @@ package com.trendvane.trading;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.trendvane.instrument.Instrument;
+import com.trendvane.marketdata.MarketHours;
 import com.trendvane.marketdata.Quote;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -33,7 +34,7 @@ class RiskEngineTest {
     static RiskEngine.Context with(RiskEngine.Context c, boolean halted, boolean kill, String status, Quote q, Double atr,
                                    BigDecimal conv, int open, BigDecimal existing, BigDecimal today, boolean dup) {
         return new RiskEngine.Context(halted, kill, status, c.inst(), q, atr, conv, c.equity(), c.profile(), open, existing, today, dup, c.now(),
-            c.marketReopensAt());
+            c.marketClosure());
     }
 
     final RiskEngine.Intent good = buy("1", "99.00", "103.00");
@@ -90,13 +91,13 @@ class RiskEngineTest {
     void closedMarketIsRefusedBeforeAnyPriceCheck() {
         Instant sundayOpen = Instant.parse("2026-12-20T22:00:00Z");
         RiskEngine.Context closed = new RiskEngine.Context(false, false, "ACTIVE", OK.inst(), OK.quote(), OK.atrH1(),
-            OK.quoteToUsd(), OK.equity(), OK.profile(), 0, BigDecimal.ZERO, BigDecimal.ZERO, false, NOW, sundayOpen);
+            OK.quoteToUsd(), OK.equity(), OK.profile(), 0, BigDecimal.ZERO, BigDecimal.ZERO, false, NOW, new MarketHours.Closure(sundayOpen, "the weekend"));
         RiskEngine.Decision d = RiskEngine.evaluate(good, closed);
         assertThat(d.code()).isEqualTo("RISK_MARKET_CLOSED");
         assertThat(d.detail()).isEqualTo("The BTCUSD market is closed for the weekend. It reopens Sunday 22:00 UTC.");
         // halt and kill switch still win, so the user sees the reason they can act on first
         assertThat(RiskEngine.evaluate(good, new RiskEngine.Context(true, false, "ACTIVE", OK.inst(), OK.quote(), OK.atrH1(),
-            OK.quoteToUsd(), OK.equity(), OK.profile(), 0, BigDecimal.ZERO, BigDecimal.ZERO, false, NOW, sundayOpen)).code())
+            OK.quoteToUsd(), OK.equity(), OK.profile(), 0, BigDecimal.ZERO, BigDecimal.ZERO, false, NOW, new MarketHours.Closure(sundayOpen, "the weekend"))).code())
             .isEqualTo("RISK_TRADING_HALTED");
     }
 

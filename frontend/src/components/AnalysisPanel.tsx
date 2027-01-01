@@ -9,7 +9,7 @@ const REASON: Record<string, string> = {
   STOP_TOO_TIGHT: 'Stop would be too tight',
   STOP_TOO_WIDE: 'Stop would be too wide',
   NOT_AT_LEVEL: 'Price not at a key level',
-  MARKET_CLOSED: 'Market closed for the weekend',
+  MARKET_CLOSED: 'Market closed (weekend or holiday)',
   RSI_OUT_OF_ZONE: 'RSI outside the entry zone',
   VOLATILITY_EXTREME: 'Volatility extreme',
   DATA_STALE: 'Market data is stale',

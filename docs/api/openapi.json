@@ -1556,6 +1556,9 @@
           "dayChangePct" : {
             "type" : "string"
           },
+          "marketClosedFor" : {
+            "type" : "string"
+          },
           "marketReopensAt" : {
             "type" : "string",
             "format" : "date-time"
