@@ -59,9 +59,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list"];
+        get: operations["list_1"];
         put?: never;
-        post: operations["create"];
+        post: operations["create_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -75,7 +75,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get"];
+        get: operations["get_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -180,6 +180,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backtests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        post: operations["run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/instruments": {
         parameters: {
             query?: never;
@@ -187,7 +219,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -287,6 +319,54 @@ export interface paths {
         put?: never;
         post: operations["changePassword"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["strategies"];
+        put?: never;
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["validate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -427,7 +507,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -520,6 +600,35 @@ export interface components {
             takeProfit2?: string;
             timeframe?: string;
         };
+        BacktestDto: {
+            costs?: components["schemas"]["Costs"];
+            /** Format: date-time */
+            createdAt?: string;
+            dataSource?: string;
+            definition?: components["schemas"]["StrategyDefinition"];
+            equity?: components["schemas"]["EquityPoint"][];
+            /** Format: uuid */
+            id?: string;
+            metrics?: components["schemas"]["Metrics"];
+            /** Format: uuid */
+            strategyId?: string;
+            strategyName?: string;
+            symbol?: string;
+            timeframe?: string;
+            trades?: components["schemas"]["Trade"][];
+        };
+        BacktestSummary: {
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: uuid */
+            id?: string;
+            metrics?: components["schemas"]["Metrics"];
+            /** Format: uuid */
+            strategyId?: string;
+            strategyName?: string;
+            symbol?: string;
+            timeframe?: string;
+        };
         CandleDto: {
             c?: string;
             complete?: boolean;
@@ -534,9 +643,28 @@ export interface components {
             currentPassword: string;
             newPassword: string;
         };
+        Condition: {
+            left?: string;
+            op?: string;
+            right?: string;
+        };
+        Costs: {
+            commissionPerLot?: number;
+            slippage?: number;
+            spread?: number;
+        };
         CreateRequest: {
             symbol: string;
             timeframe: string;
+        };
+        CreateStrategy: {
+            definition?: components["schemas"]["StrategyDefinition"];
+            name?: string;
+        };
+        EquityPoint: {
+            balance?: string;
+            /** Format: date-time */
+            time?: string;
         };
         ForgotRequest: {
             /** Format: email */
@@ -607,6 +735,34 @@ export interface components {
             role?: string;
             timezone?: string;
         };
+        Metrics: {
+            /** Format: int32 */
+            bars?: number;
+            commission?: string;
+            endingBalance?: string;
+            expectancyR?: string;
+            /** Format: date-time */
+            from?: string;
+            grossLoss?: string;
+            grossProfit?: string;
+            /** Format: int32 */
+            losses?: number;
+            maxDrawdownPct?: string;
+            netPnl?: string;
+            profitFactor?: string;
+            returnPct?: string;
+            /** Format: int32 */
+            skippedSignals?: number;
+            startingBalance?: string;
+            /** Format: date-time */
+            to?: string;
+            /** Format: int32 */
+            trades?: number;
+            warnings?: string[];
+            winRatePct?: string;
+            /** Format: int32 */
+            wins?: number;
+        };
         OrderDto: {
             /** Format: uuid */
             analysisId?: string;
@@ -637,6 +793,15 @@ export interface components {
             /** Format: int64 */
             total?: number;
         };
+        PagedBacktestSummary: {
+            items?: components["schemas"]["BacktestSummary"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
         PagedOrderDto: {
             items?: components["schemas"]["OrderDto"][];
             /** Format: int32 */
@@ -648,6 +813,15 @@ export interface components {
         };
         PagedPositionDto: {
             items?: components["schemas"]["PositionDto"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PagedStrategyDto: {
+            items?: components["schemas"]["StrategyDto"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -729,6 +903,14 @@ export interface components {
             maxOpenPositions?: number;
             maxRiskPctPerTrade?: number;
         };
+        RunBacktest: {
+            /** Format: int32 */
+            bars?: number;
+            costs?: components["schemas"]["Costs"];
+            /** Format: uuid */
+            strategyId: string;
+            symbol: string;
+        };
         SeriesDto: {
             /** Format: date-time */
             asOf?: string;
@@ -749,15 +931,56 @@ export interface components {
             stopDistance?: string;
             volume?: string;
         };
+        StopLoss: {
+            atrMultiple?: number;
+        };
+        StrategyDefinition: {
+            entryLong?: components["schemas"]["Condition"][];
+            entryShort?: components["schemas"]["Condition"][];
+            riskPct?: number;
+            stopLoss?: components["schemas"]["StopLoss"];
+            takeProfit?: components["schemas"]["TakeProfit"];
+            timeframe?: string;
+        };
+        StrategyDto: {
+            /** Format: date-time */
+            createdAt?: string;
+            definition?: components["schemas"]["StrategyDefinition"];
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+        };
+        TakeProfit: {
+            rMultiple?: number;
+        };
         TokenResponse: {
             accessToken?: string;
             /** Format: int64 */
             expiresIn?: number;
             user?: components["schemas"]["Me"];
         };
+        Trade: {
+            entryPrice?: string;
+            /** Format: date-time */
+            entryTime?: string;
+            exitPrice?: string;
+            exitReason?: string;
+            /** Format: date-time */
+            exitTime?: string;
+            pnl?: string;
+            rMultiple?: string;
+            side?: string;
+            stopLoss?: string;
+            takeProfit?: string;
+            volume?: string;
+        };
         UpdateMe: {
             displayName?: string;
             timezone?: string;
+        };
+        Validation: {
+            errors?: string[];
+            valid?: boolean;
         };
     };
     responses: never;
@@ -860,7 +1083,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_1: {
         parameters: {
             query?: {
                 symbol?: string;
@@ -883,7 +1106,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -907,7 +1130,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    get_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -1065,7 +1288,75 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PagedBacktestSummary"];
+                };
+            };
+        };
+    };
+    run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunBacktest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BacktestDto"];
+                };
+            };
+        };
+    };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BacktestDto"];
+                };
+            };
+        };
+    };
+    list_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -1244,6 +1535,96 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["TokenResponse"];
                 };
+            };
+        };
+    };
+    strategies: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PagedStrategyDto"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStrategy"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StrategyDto"];
+                };
+            };
+        };
+    };
+    validate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyDefinition"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Validation"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -1473,7 +1854,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query?: never;
             header?: never;

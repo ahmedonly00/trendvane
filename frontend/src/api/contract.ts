@@ -4,6 +4,7 @@
 // nullability and narrow unions, which the generated schema does not express.
 import type { AdminUser, AdminUsers } from './admin'
 import type { Analysis } from './analysis'
+import type { Backtest, BacktestSummary, BacktestTrade, Condition, Costs, EquityPoint, Metrics, Strategy, StrategyDefinition, Validation } from './backtest'
 import type { Me, TokenResponse } from './client'
 import type { CandleDto, IndicatorsDto, Instrument, QuoteDto, Series, WatchItem } from './market'
 import type { Paged } from './paged'
@@ -46,4 +47,16 @@ export type Contract = [
   Matches<Mismatch<RiskLimits, S['RiskProfile']>>, // GET /trading/risk-profile; the PUT body is the same minus killSwitch
   Matches<Mismatch<AdminUser, S['AdminUser']>>,
   Matches<Mismatch<AdminUsers, S['AdminUsers']>>,
+  Matches<Mismatch<Strategy, S['StrategyDto']>>,
+  Matches<Mismatch<StrategyDefinition, S['StrategyDefinition']>>,
+  Matches<Mismatch<Condition, S['Condition']>>,
+  Matches<Mismatch<Validation, S['Validation']>>,
+  Matches<Mismatch<Paged<Strategy>, S['PagedStrategyDto']>>,
+  Matches<Mismatch<Backtest, S['BacktestDto']>>,
+  Matches<Mismatch<BacktestSummary, S['BacktestSummary']>>,
+  Matches<Mismatch<Paged<BacktestSummary>, S['PagedBacktestSummary']>>,
+  Matches<Mismatch<Metrics, S['Metrics']>>,
+  Matches<Mismatch<BacktestTrade, S['Trade']>>,
+  Matches<Mismatch<EquityPoint, S['EquityPoint']>>,
+  Matches<Mismatch<Costs, S['Costs']>>,
 ]

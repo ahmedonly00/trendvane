@@ -7,6 +7,7 @@ const NAV = [
   { to: '/markets', label: 'Markets' },
   { to: '/analyses', label: 'Analyses' },
   { to: '/trading', label: 'Paper trading' },
+  { to: '/backtests', label: 'Backtests' },
   { to: '/settings', label: 'Settings' },
 ]
 

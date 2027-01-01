@@ -25,17 +25,30 @@ class BinanceProvider implements MarketDataProvider {
     @Override public String sourceLabel() { return "BINANCE"; }
     @Override public boolean isConfigured() { return true; }
 
+    static final int PAGE = 1000; // Binance klines maximum per request
+
+    /** Pages backwards with endTime when more than one request's worth is asked for (backtests: up to 5000). */
     @Override
     public List<Candle> candles(Instrument instrument, Timeframe tf, int count) {
-        JsonNode arr = get("/api/v3/klines?symbol={s}&interval={i}&limit={l}", instrument.providerSymbol(), tf.binance(),
-            Math.min(count, 1000));
         long now = System.currentTimeMillis();
-        List<Candle> out = new ArrayList<>(arr.size());
-        for (int i = 0; i < arr.size(); i++) {
-            JsonNode k = arr.get(i);
-            out.add(new Candle(Instant.ofEpochMilli(k.get(0).asLong()), new BigDecimal(k.get(1).asString()),
-                new BigDecimal(k.get(2).asString()), new BigDecimal(k.get(3).asString()),
-                new BigDecimal(k.get(4).asString()), new BigDecimal(k.get(5).asString()), k.get(6).asLong() < now));
+        List<Candle> out = new ArrayList<>();
+        Long endTime = null;
+        while (out.size() < count) {
+            int want = Math.min(PAGE, count - out.size());
+            JsonNode arr = endTime == null
+                ? get("/api/v3/klines?symbol={s}&interval={i}&limit={l}", instrument.providerSymbol(), tf.binance(), want)
+                : get("/api/v3/klines?symbol={s}&interval={i}&limit={l}&endTime={e}", instrument.providerSymbol(), tf.binance(),
+                    want, endTime);
+            List<Candle> page = new ArrayList<>(arr.size());
+            for (int i = 0; i < arr.size(); i++) {
+                JsonNode k = arr.get(i);
+                page.add(new Candle(Instant.ofEpochMilli(k.get(0).asLong()), new BigDecimal(k.get(1).asString()),
+                    new BigDecimal(k.get(2).asString()), new BigDecimal(k.get(3).asString()),
+                    new BigDecimal(k.get(4).asString()), new BigDecimal(k.get(5).asString()), k.get(6).asLong() < now));
+            }
+            out.addAll(0, page); // older pages go in front, so the list stays oldest first
+            if (page.size() < want) break; // reached the start of the symbol's history
+            endTime = page.getFirst().openTime().toEpochMilli() - 1;
         }
         return out;
     }

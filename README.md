@@ -11,6 +11,7 @@ Every price, level and indicator comes from deterministic code. The AI (Claude) 
 | Markets | BTC and ETH (Binance), 7 forex pairs and gold (Twelve Data). Candles M5–D1, EMA 20/50/200, RSI, ATR, MACD, Bollinger, support and resistance on the chart. Every chart shows its source and LIVE / STALE / UNAVAILABLE. |
 | Analysis | Trend, higher-timeframe bias, entry / stop / targets / reward:risk, or No trade with reasons. Claude explains the result; without a key a labelled template summary is used. History and detail pages. |
 | Paper trading | Market orders with a mandatory stop, 12 deterministic risk checks, a position-size helper, idempotent orders, stop/target marking every 5 s, manual close, account reset, kill switch, ledger reconciliation |
+| Backtests | Rule strategies (indicator conditions, stop in ATR, target in R, risk %) replayed over up to 5,000 recent candles with spread, slippage and commission: net P&L, win rate, profit factor, drawdown, expectancy, equity curve and trade list |
 | Admin | Admin page (for `ADMIN_EMAILS` users): trading halt for everyone, ledger check, data-feed status, user list |
 | Watchlist and dashboard | Last price, day change, recent analyses, account summary |
 
