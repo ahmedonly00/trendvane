@@ -41,7 +41,8 @@ Paper account reset, the position-size helper and the admin page were added on 1
 - Daily (D1) analyses use D1 as their own higher timeframe (no weekly data).
 - Explanations come from `claude-haiku-5-5`. Without `ANTHROPIC_API_KEY`, or if a reply fails the number check twice, a labelled template is used.
 - Each user can run 20 analyses per hour. There is no global token budget or cost dashboard.
-- No support/resistance zones such as order blocks or fair-value gaps, no follow-up chat, no alerts.
+- No support/resistance zones such as order blocks or fair-value gaps.
+- Follow-up questions see only the stored analysis, never live prices: an answer about an old analysis describes the market as it was then. Up to 20 questions per analysis and 30 per user per hour. An answer with a number not in the analysis is retried once, then refused ("Try rephrasing"); nothing is saved. Two questions sent at the same moment can take an analysis to 21.
 
 ## Paper trading
 - Fills at the live bid or ask (or the simulated spread where the plan has a last price only). No extra random slippage: the price moving between checks is the slippage. Commission is charged in full at the fill: 7 USD a lot for forex and gold, 0.1% of the value for crypto, none for indices (the backtester's defaults), and counts towards risk per trade and the daily loss limit.

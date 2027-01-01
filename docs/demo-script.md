@@ -27,6 +27,7 @@
 | 15 | **Settings → Notifications**: Turn on for this browser (allow), then **Send a test notification**. Open Mailpit (http://localhost:8025). | The bell has it at once; a browser notification and an email follow within about 10 s. Email and push can each be turned off; signing out turns push off for that browser. |
 | 16 | **Trading**: Limit, BUY BTCUSD about 1% below the ask, with a stop below it. Then another Limit just below the ask. | The far one waits in the order log with Cancel; a limit above the ask is refused with a reason. The near one fills when the ask reaches it (checked every 5 s), goes through the same risk checks, charges commission (Comm. column) and the bell says so. |
 | 17 | Sign in on a second browser (or a private window), then **Settings → Signed-in devices** on the first. Sign the second one out. | Each device shows its browser, address and last activity. The second browser is sent to the sign-in page on its next click: it does not keep working until its token expires. |
+| 18 | Open any analysis and ask under **Ask about this analysis**: "Why is the stop placed there?", then "What is gold at right now?" | The first gets an answer in plain words that uses only numbers from the analysis; the counter drops to 19. The second is declined: the analysis has no live prices or other instruments. |
 
 **Likely questions**
 - *Is this real money?* No. Paper account only; no broker is connected.
