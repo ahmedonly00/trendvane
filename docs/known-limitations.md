@@ -51,7 +51,8 @@ Paper account reset, the position-size helper and the admin page were added on 1
 - **No live trading and no broker connection** (MT5 via MetaApi is planned for later, demo account first).
 
 ## Accounts and operations
-- Email and password only: no Google/Apple sign-in, 2FA, session list or billing.
+- Email and password only: no Google/Apple sign-in, 2FA or billing.
+- Settings lists each signed-in browser (named from its User-Agent, with its IP address and times) and can sign any of them out, or all but this one. Signing out, a password change or reset take effect at once: access tokens carry their session id and a signed-out session's tokens are refused (checked in Redis on every request, so a Redis outage also stops signed-in requests). The browser and address of old sign-ins stay in the database with their refresh tokens; nothing deletes them yet.
 - Emails go to Mailpit in dev; set `MAIL_*` in `.env` for a real provider (README, Email).
 - Single-machine Docker Compose; no deployment, backups or monitoring set up.
 - Backend dependency vulnerability scanning is not set up; the frontend's `npm audit` showed 0 known vulnerabilities on 18 Dec 2026.

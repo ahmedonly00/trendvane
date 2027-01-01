@@ -66,15 +66,15 @@ class AuthController {
     ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
         rateLimiter.check("login-ip:" + http.getRemoteAddr(), 20, Duration.ofMinutes(1));
         rateLimiter.check("login-email:" + req.email().toLowerCase(), 5, Duration.ofMinutes(1));
-        return withCookie(auth.login(req.email(), req.password()));
+        return withCookie(auth.login(req.email(), req.password(), client(http)));
     }
 
     @PostMapping("/refresh")
-    ResponseEntity<TokenResponse> refresh(@CookieValue(name = COOKIE, required = false) String token) {
+    ResponseEntity<TokenResponse> refresh(@CookieValue(name = COOKIE, required = false) String token, HttpServletRequest http) {
         if (token == null) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", "Session expired, please sign in again");
         }
-        return withCookie(auth.refresh(token));
+        return withCookie(auth.refresh(token, client(http)));
     }
 
     @PostMapping("/logout")
@@ -94,6 +94,11 @@ class AuthController {
     ResponseEntity<Void> reset(@Valid @RequestBody ResetRequest req) {
         auth.resetPassword(req.token(), req.newPassword());
         return ResponseEntity.noContent().build();
+    }
+
+    /** Browser and address for the session list (the address is the proxy-forwarded client's, see SERVER_FORWARD_HEADERS_STRATEGY). */
+    static AuthService.Client client(HttpServletRequest http) {
+        return new AuthService.Client(http.getHeader("User-Agent"), http.getRemoteAddr());
     }
 
     private ResponseEntity<TokenResponse> withCookie(AuthService.Session s) {

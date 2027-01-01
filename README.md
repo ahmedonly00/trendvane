@@ -7,7 +7,7 @@ Every price, level and indicator comes from deterministic code. The AI (Claude) 
 ## What it does
 | Area | In this build |
 |---|---|
-| Accounts | Register, log in, refresh, log out, password reset (email via Mailpit in dev), profile and timezone |
+| Accounts | Register, log in, refresh, log out, password reset (email via Mailpit in dev), profile and timezone, signed-in devices with sign-out (one or all others, immediate) |
 | Markets | BTC and ETH (Binance), 7 forex pairs and gold (Twelve Data). Candles M5–D1, EMA 20/50/200, RSI, ATR, MACD, Bollinger, support and resistance on the chart. Every chart shows its source and LIVE / STALE / UNAVAILABLE. |
 | Analysis | Trend, higher-timeframe bias, entry / stop / targets / reward:risk, or No trade with reasons. Claude explains the result; without a key a labelled template summary is used. History and detail pages. |
 | Paper trading | Market, limit and stop orders with a mandatory stop, commission per fill, stops that fill at the market after a gap, 13 deterministic risk checks, a position-size helper, idempotent orders, stop/target marking every 5 s, manual close, account reset, kill switch, ledger reconciliation |

@@ -2,6 +2,7 @@ package com.trendvane.identity;
 
 import com.trendvane.audit.AuditService;
 import com.trendvane.shared.ApiException;
+import com.trendvane.shared.SessionRevocations;
 import com.trendvane.shared.TrendvaneProperties;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -35,12 +36,14 @@ public class AuthService {
     private final TrendvaneProperties props;
     private final AuditService audit;
     private final JavaMailSender mail;
+    private final SessionRevocations revocations;
     /** Equalises login timing when the email does not exist. */
     private final String dummyHash;
 
     AuthService(UserRepository users, RefreshTokenRepository refreshTokens, PasswordResetTokenRepository resetTokens,
                 PasswordEncoder encoder, JwtEncoder jwtEncoder, TrendvaneProperties props, AuditService audit,
-                JavaMailSender mail) {
+                JavaMailSender mail, SessionRevocations revocations) {
+        this.revocations = revocations;
         this.users = users;
         this.refreshTokens = refreshTokens;
         this.resetTokens = resetTokens;
@@ -56,6 +59,14 @@ public class AuthService {
     public record Session(String accessToken, long expiresIn, String refreshToken, User user, UUID refreshTokenId) {
     }
 
+    /** Where a sign-in or refresh came from, shown in the session list. */
+    public record Client(String userAgent, String ipAddress) {
+        public Client {
+            userAgent = userAgent == null ? null : userAgent.substring(0, Math.min(userAgent.length(), 300));
+            ipAddress = ipAddress == null ? null : ipAddress.substring(0, Math.min(ipAddress.length(), 64));
+        }
+    }
+
     @Transactional
     public User register(String email, String password, String displayName) {
         String normalized = email.trim().toLowerCase();
@@ -69,22 +80,23 @@ public class AuthService {
     }
 
     @Transactional
-    public Session login(String email, String password) {
+    public Session login(String email, String password, Client client) {
         User user = users.findByEmail(email.trim().toLowerCase()).orElse(null);
         boolean ok = encoder.matches(password, user == null ? dummyHash : user.getPasswordHash());
         if (user == null || !ok || !user.isActive()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password");
         }
         audit.record(user.getId(), "USER_LOGIN", "user", user.getId(), Map.of());
-        return issue(user, UUID.randomUUID());
+        return issue(user, UUID.randomUUID(), client);
     }
 
     /** Rotates the refresh token. Presenting an already-rotated token revokes the whole family (theft signal). */
     @Transactional(noRollbackFor = ApiException.class)
-    public Session refresh(String rawRefreshToken) {
+    public Session refresh(String rawRefreshToken, Client client) {
         RefreshToken current = refreshTokens.findByTokenHash(Tokens.hash(rawRefreshToken)).orElseThrow(Unauth::invalid);
         if (current.isRevoked()) {
             refreshTokens.revokeFamily(current.getFamilyId());
+            revocations.revoke(List.of(current.getFamilyId()));
             audit.record(current.getUserId(), "REFRESH_TOKEN_REUSE", "user", current.getUserId(),
                 Map.of("family", current.getFamilyId()));
             throw Unauth.invalid();
@@ -93,7 +105,7 @@ public class AuthService {
             throw Unauth.invalid();
         }
         User user = users.findById(current.getUserId()).filter(User::isActive).orElseThrow(Unauth::invalid);
-        Session next = issue(user, current.getFamilyId());
+        Session next = issue(user, current.getFamilyId(), client);
         current.revoke(next.refreshTokenId());
         return next;
     }
@@ -101,7 +113,10 @@ public class AuthService {
     @Transactional
     public void logout(String rawRefreshToken) {
         refreshTokens.findByTokenHash(Tokens.hash(rawRefreshToken))
-            .ifPresent(t -> refreshTokens.revokeFamily(t.getFamilyId()));
+            .ifPresent(t -> {
+                refreshTokens.revokeFamily(t.getFamilyId());
+                revocations.revoke(List.of(t.getFamilyId()));
+            });
     }
 
     /** Always succeeds from the caller's view, so account existence is not revealed. */
@@ -133,13 +148,13 @@ public class AuthService {
         User user = users.findById(token.getUserId()).orElseThrow();
         user.changePassword(encoder.encode(newPassword));
         token.markUsed();
-        refreshTokens.revokeAllForUser(user.getId());
+        signOutEverywhere(user.getId());
         audit.record(user.getId(), "PASSWORD_RESET", "user", user.getId(), Map.of());
     }
 
     /** Checks the current password, signs out every session, then opens a new one so this device stays signed in. */
     @Transactional
-    public Session changePassword(UUID userId, String currentPassword, String newPassword) {
+    public Session changePassword(UUID userId, String currentPassword, String newPassword, Client client) {
         User user = users.findById(userId).orElseThrow(() -> ApiException.notFound("User"));
         if (!encoder.matches(currentPassword, user.getPasswordHash())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD", "Your current password is not correct");
@@ -148,12 +163,17 @@ public class AuthService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "PASSWORD_UNCHANGED", "Choose a new password that differs from the current one");
         }
         user.changePassword(encoder.encode(newPassword));
-        refreshTokens.revokeAllForUser(userId);
+        signOutEverywhere(userId);
         audit.record(userId, "PASSWORD_CHANGED", "user", userId, Map.of());
-        return issue(user, UUID.randomUUID());
+        return issue(user, UUID.randomUUID(), client);
     }
 
-    private Session issue(User user, UUID familyId) {
+    private void signOutEverywhere(UUID userId) {
+        revocations.revoke(refreshTokens.activeFamilies(userId));
+        refreshTokens.revokeAllForUser(userId);
+    }
+
+    private Session issue(User user, UUID familyId, Client client) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
             .issuer("trendvane")
@@ -161,12 +181,13 @@ public class AuthService {
             .issuedAt(now)
             .expiresAt(now.plus(props.jwt().accessTtl()))
             .claim("roles", List.of(user.getRole().name()))
+            .claim("sid", familyId.toString()) // the session: signing it out refuses this token at once
             .build();
         String access = jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
             .getTokenValue();
         String raw = Tokens.newToken();
         RefreshToken saved = refreshTokens.save(
-            new RefreshToken(user.getId(), Tokens.hash(raw), familyId, now.plus(props.jwt().refreshTtl())));
+            new RefreshToken(user.getId(), Tokens.hash(raw), familyId, now.plus(props.jwt().refreshTtl()), client.userAgent(), client.ipAddress()));
         return new Session(access, props.jwt().accessTtl().toSeconds(), raw, user, saved.getId());
     }
 

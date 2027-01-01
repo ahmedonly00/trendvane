@@ -1,6 +1,7 @@
 package com.trendvane.identity;
 
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,6 +17,9 @@ interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID> {
     @Modifying
     @Query("update RefreshToken t set t.revokedAt = CURRENT_TIMESTAMP where t.familyId = :familyId and t.revokedAt is null")
     int revokeFamily(UUID familyId);
+
+    @Query("select distinct t.familyId from RefreshToken t where t.userId = :userId and t.revokedAt is null")
+    List<UUID> activeFamilies(UUID userId);
 
     @Modifying
     @Query("update RefreshToken t set t.revokedAt = CURRENT_TIMESTAMP where t.userId = :userId and t.revokedAt is null")

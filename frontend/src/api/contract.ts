@@ -10,6 +10,7 @@ import type { Me, TokenResponse } from './client'
 import type { CandleDto, IndicatorsDto, Instrument, QuoteDto, Series, WatchItem } from './market'
 import type { Paged } from './paged'
 import type { NotificationSettings } from './push'
+import type { SessionInfo } from './sessions'
 import type { components } from './schema'
 import type { Account, Order, Position, PositionSize, RiskLimits } from './trading'
 
@@ -54,6 +55,7 @@ export type Contract = [
   Matches<Mismatch<AppNotification, S['NotificationDto']>>,
   Matches<Mismatch<Inbox, S['Inbox']>>,
   Matches<Mismatch<NotificationSettings, S['NotificationSettings']>>,
+  Matches<Mismatch<SessionInfo, S['SessionDto']>>,
   Matches<Mismatch<Strategy, S['StrategyDto']>>,
   Matches<Mismatch<StrategyDefinition, S['StrategyDefinition']>>,
   Matches<Mismatch<Condition, S['Condition']>>,
