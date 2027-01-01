@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -77,12 +78,15 @@ class QuoteStreamTest {
     @Test
     void signingOutEndsTheStream() throws Exception {
         int before = stream.open();
-        open(auth, "BTCUSD");
+        var result = mvc.perform(get("/api/v1/stream/quotes").param("symbols", "BTCUSD").header("Authorization", auth))
+            .andExpect(request().asyncStarted()).andReturn();
         String payload = new String(Base64.getUrlDecoder().decode(auth.substring("Bearer ".length()).split("\\.")[1]));
         String sid = (String) json.readValue(payload, Map.class).get("sid");
         revocations.revoke(List.of(UUID.fromString(sid)));
         stream.tick();
         assertThat(stream.open()).isEqualTo(before);
+        // the ended stream's async dispatch must pass security and finish cleanly, not 401/403 or 500
+        mvc.perform(asyncDispatch(result)).andExpect(status().isOk());
     }
 
     @Test

@@ -111,6 +111,16 @@ class AnalysisChatTest {
     }
 
     @Test
+    void numbersFromTheTimestampsAreNotAllowed() throws Exception {
+        when(llm.available()).thenReturn(true);
+        String created = JsonPath.read(mvc.perform(get("/api/v1/analyses/" + id).header("Authorization", auth))
+            .andReturn().getResponse().getContentAsString(), "$.createdAt");
+        String year = created.substring(0, 4); // in the context Claude sees, never in the facts
+        when(llm.answer(anyString(), anyList(), anyString(), any())).thenReturn(reply("Price could reach " + year + "."));
+        ask(auth, "Where next?").andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
     void providerFailureIsReportedAndNothingIsStored() throws Exception {
         when(llm.available()).thenReturn(true);
         when(llm.answer(anyString(), anyList(), anyString(), any())).thenReturn(Optional.empty());

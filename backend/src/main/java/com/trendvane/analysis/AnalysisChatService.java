@@ -71,6 +71,8 @@ public class AnalysisChatService {
         context.put("dataAsOf", a.dataAsOf());
         context.put("analysisCreatedAt", a.createdAt());
         String contextJson = json.writeValueAsString(context);
+        // Numbers are checked against the analysis only: the timestamps would otherwise allow 20, 56, 2027, ...
+        String checkedJson = json.writeValueAsString(List.of(a.facts(), a.interpretation()));
         List<LlmClient.Turn> turns = history.subList(Math.max(0, history.size() - 2 * HISTORY_TURNS), history.size()).stream()
             .map(m -> new LlmClient.Turn("USER".equals(m.role()), m.content())).toList();
 
@@ -81,7 +83,7 @@ public class AnalysisChatService {
             if (got.isEmpty()) {
                 throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_UNAVAILABLE", "The AI assistant did not answer. Try again in a moment.");
             }
-            List<String> problems = Guardrail.textViolations(got.get().text(), contextJson);
+            List<String> problems = Guardrail.textViolations(got.get().text(), checkedJson);
             if (got.get().text().length() > 1500) problems.add("answer longer than 1500 characters");
             if (problems.isEmpty()) reply = got.get();
             else {
