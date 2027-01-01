@@ -171,7 +171,7 @@
     },
     "/api/v1/alerts/{id}/cancel" : {
       "post" : {
-        "operationId" : "cancel",
+        "operationId" : "cancel_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1142,6 +1142,33 @@
         "tags" : [ "trading-controller" ]
       }
     },
+    "/api/v1/trading/orders/{id}/cancel" : {
+      "post" : {
+        "operationId" : "cancel",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "trading-controller" ]
+      }
+    },
     "/api/v1/trading/position-size" : {
       "get" : {
         "operationId" : "positionSize",
@@ -1169,6 +1196,13 @@
         }, {
           "in" : "query",
           "name" : "riskPct",
+          "required" : false,
+          "schema" : {
+            "type" : "number"
+          }
+        }, {
+          "in" : "query",
+          "name" : "price",
           "required" : false,
           "schema" : {
             "type" : "number"
@@ -2124,6 +2158,9 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "commission" : {
+            "type" : "string"
+          },
           "createdAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -2142,11 +2179,18 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "price" : {
+            "type" : "string"
+          },
           "rejectCode" : {
             "type" : "string"
           },
           "rejectDetail" : {
             "type" : "string"
+          },
+          "resolvedAt" : {
+            "type" : "string",
+            "format" : "date-time"
           },
           "side" : {
             "type" : "string"
@@ -2164,6 +2208,9 @@
             "type" : "string"
           },
           "takeProfit" : {
+            "type" : "string"
+          },
+          "type" : {
             "type" : "string"
           },
           "volume" : {
@@ -2316,6 +2363,10 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "price" : {
+            "type" : "number",
+            "exclusiveMinimum" : 0
+          },
           "side" : {
             "type" : "string",
             "minLength" : 1
@@ -2331,6 +2382,9 @@
           "takeProfit" : {
             "type" : "number",
             "exclusiveMinimum" : 0
+          },
+          "type" : {
+            "type" : "string"
           },
           "volume" : {
             "type" : "number",
@@ -2351,6 +2405,9 @@
           "closedAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "commission" : {
+            "type" : "string"
           },
           "currentPrice" : {
             "type" : "string"

@@ -17,7 +17,8 @@ import java.util.Optional;
  */
 final class RiskEngine {
 
-    record Intent(String side, BigDecimal volume, BigDecimal stopLoss, BigDecimal takeProfit) {
+    /** price: the limit or stop price of a pending order (the entry the checks use); null for a market order. */
+    record Intent(String type, String side, BigDecimal volume, BigDecimal stopLoss, BigDecimal takeProfit, BigDecimal price) {
         boolean buy() {
             return side.equals("BUY");
         }
@@ -43,6 +44,19 @@ final class RiskEngine {
         if (inst.assetClass().equals("CRYPTO")) return Duration.ofSeconds(10);
         // Twelve Data stamps prices to the minute and quotes are cached 20 s: a current price can carry an 80 s old time.
         return inst.provider().equals("TWELVEDATA") ? Duration.ofSeconds(90) : Duration.ofSeconds(30);
+    }
+
+    /**
+     * Round-trip commission in USD, charged when an order fills. Same defaults as the backtester
+     * (BacktestService.defaultCosts): 7 USD a lot for forex and gold, 0.1% of the value for crypto, none for indices.
+     */
+    static BigDecimal commissionUsd(Instrument inst, BigDecimal price, BigDecimal volume, BigDecimal quoteToUsd) {
+        BigDecimal c = switch (inst.assetClass()) {
+            case "FX", "METAL" -> new BigDecimal("7.00").multiply(volume);
+            case "CRYPTO" -> price.multiply(inst.contractSize()).multiply(volume).multiply(quoteToUsd).multiply(new BigDecimal("0.001"));
+            default -> BigDecimal.ZERO;
+        };
+        return c.setScale(2, RoundingMode.HALF_UP);
     }
 
     static BigDecimal leverageCap(Instrument inst) {
@@ -71,11 +85,21 @@ final class RiskEngine {
         if (q == null || !q.isFresh(maxQuoteAge(c.inst()), c.now()) || c.quoteToUsd() == null || c.equity() == null) {
             return reject("RISK_STALE_PRICE", "No fresh price (or currency conversion) available; order not filled.", snap);
         }
-        BigDecimal entry = in.buy() ? q.ask() : q.bid();
+        BigDecimal market = in.buy() ? q.ask() : q.bid();
+        BigDecimal entry = in.price() == null ? market : in.price();
         snap.put("bid", q.bid().toPlainString());
         snap.put("ask", q.ask().toPlainString());
         snap.put("quoteAsOf", q.asOf().toString());
         snap.put("spreadSimulated", q.spreadSimulated());
+        if (in.price() != null) { // a pending order waits for the market to come to its price, so it must not be there already
+            boolean below = in.buy() == in.type().equals("LIMIT"); // buy limit and sell stop wait below the market
+            if (below ? in.price().compareTo(market) >= 0 : in.price().compareTo(market) <= 0) {
+                String now = market.setScale(c.inst().pricePrecision(), RoundingMode.HALF_EVEN).toPlainString();
+                return reject("RISK_INVALID_PRICE", "A %s %s must be %s the current %s %s%s.".formatted(in.side().toLowerCase(),
+                    in.type().toLowerCase(), below ? "below" : "above", in.buy() ? "ask" : "bid", now,
+                    in.type().equals("LIMIT") ? "; use a market order to trade at that price now" : ""), snap);
+            }
+        }
         if (c.atrH1() == null || c.atrH1().isNaN()) return reject("RISK_STALE_PRICE", "Volatility (ATR H1) unavailable.", snap);
         BigDecimal minStop = BigDecimal.valueOf(0.1 * c.atrH1());
         BigDecimal stopDist = in.buy() ? entry.subtract(in.stopLoss()) : in.stopLoss().subtract(entry);
@@ -96,7 +120,9 @@ final class RiskEngine {
                     inst.lotStep().stripTrailingZeros().toPlainString()), snap);
         }
         BigDecimal units = in.volume().multiply(inst.contractSize());
-        BigDecimal riskUsd = stopDist.multiply(units).multiply(c.quoteToUsd()).setScale(2, RoundingMode.HALF_EVEN);
+        BigDecimal commission = commissionUsd(inst, entry, in.volume(), c.quoteToUsd());
+        BigDecimal riskUsd = stopDist.multiply(units).multiply(c.quoteToUsd()).add(commission).setScale(2, RoundingMode.HALF_EVEN);
+        snap.put("commissionUsd", commission.toPlainString());
         BigDecimal maxRiskUsd = c.equity().multiply(c.profile().maxRiskPctPerTrade()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
         snap.put("riskUsd", riskUsd.toPlainString());
         snap.put("maxRiskUsd", maxRiskUsd.toPlainString());
@@ -137,14 +163,21 @@ final class RiskEngine {
      * Largest volume that passes the risk, lot and exposure checks of evaluate() (same formulas), rounded down to the lot step.
      * volume is null when even the minimum lot fails. Empty if the stop is on the wrong side.
      */
-    static Optional<Size> size(Instrument inst, boolean buy, Quote q, BigDecimal stopLoss, BigDecimal quoteToUsd,
+    static Optional<Size> size(Instrument inst, boolean buy, Quote q, BigDecimal price, BigDecimal stopLoss, BigDecimal quoteToUsd,
                                BigDecimal equity, BigDecimal riskPct, RiskProfile profile, BigDecimal existingNotionalUsd) {
-        BigDecimal entry = buy ? q.ask() : q.bid();
+        BigDecimal entry = price != null ? price : buy ? q.ask() : q.bid();
         BigDecimal stopDist = buy ? entry.subtract(stopLoss) : stopLoss.subtract(entry);
         if (stopDist.signum() <= 0) return Optional.empty();
-        BigDecimal riskPerLot = stopDist.multiply(inst.contractSize()).multiply(quoteToUsd);
+        // commission is part of the risk, as in evaluate(); per lot it is linear in volume, so one lot's worth is exact
+        BigDecimal riskPerLot = stopDist.multiply(inst.contractSize()).multiply(quoteToUsd)
+            .add(commissionUsd(inst, entry, BigDecimal.ONE, quoteToUsd));
         BigDecimal maxRisk = equity.multiply(riskPct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
         BigDecimal byRisk = steps(maxRisk, riskPerLot, inst);
+        // evaluate() rounds the commission for the whole volume once, which can differ from one lot's rounded amount by a cent
+        while (byRisk.signum() > 0 && stopDist.multiply(byRisk).multiply(inst.contractSize()).multiply(quoteToUsd)
+                .add(commissionUsd(inst, entry, byRisk, quoteToUsd)).setScale(2, RoundingMode.HALF_EVEN).compareTo(maxRisk) > 0) {
+            byRisk = byRisk.subtract(inst.lotStep());
+        }
         BigDecimal maxNotional = equity.multiply(profile.maxExposurePctPerInstrument()).movePointLeft(2)
             .multiply(leverageCap(inst)).setScale(2, RoundingMode.HALF_EVEN);
         BigDecimal perLotNotional = entry.multiply(inst.contractSize()).multiply(quoteToUsd);

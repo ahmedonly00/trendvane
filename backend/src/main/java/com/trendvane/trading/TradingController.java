@@ -30,7 +30,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/trading")
 class TradingController {
 
-    record PlaceOrder(@NotBlank String symbol, @NotBlank String side, @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal volume,
+    /** type: MARKET (default), LIMIT or STOP; price is required for LIMIT and STOP and absent for MARKET. */
+    record PlaceOrder(@NotBlank String symbol, @NotBlank String side, String type, @DecimalMin(value = "0", inclusive = false) BigDecimal price,
+                      @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal volume,
                       @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal stopLoss,
                       @DecimalMin(value = "0", inclusive = false) BigDecimal takeProfit, UUID analysisId) {
     }
@@ -64,18 +66,22 @@ class TradingController {
 
     @GetMapping("/position-size")
     RiskEngine.Size positionSize(@RequestParam String symbol, @RequestParam String side, @RequestParam BigDecimal stopLoss,
-                                 @RequestParam(required = false) BigDecimal riskPct) {
-        return trading.positionSize(CurrentUser.id(), symbol, side, stopLoss, riskPct);
+                                 @RequestParam(required = false) BigDecimal riskPct,
+                                 @RequestParam(required = false) BigDecimal price) { // a limit or stop price; default: the market
+        return trading.positionSize(CurrentUser.id(), symbol, side, price, stopLoss, riskPct);
     }
 
-    /** Market order on the simulated account. Rejections are stored and answered with 422 and a stable code. */
+    /**
+     * Order on the simulated account: a market order fills now; a limit or stop order is checked now, stored as PENDING
+     * and checked again when its price is reached. Rejections are stored and answered with 422 and a stable code.
+     */
     @PostMapping("/orders")
     ResponseEntity<TradingService.OrderDto> place(@RequestHeader("Idempotency-Key") String key, @Valid @RequestBody PlaceOrder req) {
         if (key.isBlank() || key.length() > 100) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Idempotency-Key must be 1-100 characters.");
         }
         TradingService.OrderDto o = trading.placeOrder(CurrentUser.id(), key, new TradingService.OrderRequest(
-            req.symbol(), req.side(), req.volume(), req.stopLoss(), req.takeProfit(), req.analysisId()));
+            req.symbol(), req.side(), req.type(), req.price(), req.volume(), req.stopLoss(), req.takeProfit(), req.analysisId()));
         if (o.status().equals("RISK_REJECTED")) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, o.rejectCode(), o.rejectDetail(),
                 Map.of("orderId", o.id(), "mode", TradingService.MODE));
@@ -86,6 +92,11 @@ class TradingController {
     @GetMapping("/orders")
     Paged<TradingService.OrderDto> orders(@RequestParam(defaultValue = "0") int page) {
         return trading.orders(CurrentUser.id(), page);
+    }
+
+    @PostMapping("/orders/{id}/cancel")
+    TradingService.OrderDto cancel(@PathVariable UUID id) {
+        return trading.cancelOrder(CurrentUser.id(), id);
     }
 
     @GetMapping("/positions")

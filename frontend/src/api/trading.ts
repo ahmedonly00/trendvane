@@ -31,22 +31,28 @@ export interface Position {
   closePrice: string | null
   closeReason: string | null
   realisedPnl: string | null
+  commission: string
   openedAt: string
   closedAt: string | null
 }
+export type OrderType = 'MARKET' | 'LIMIT' | 'STOP'
 export interface Order {
   id: string
   symbol: string
   side: string
+  type: OrderType
+  price: string | null
   volume: string
   stopLoss: string
   takeProfit: string | null
-  status: 'FILLED' | 'RISK_REJECTED' | 'FAILED'
+  status: 'FILLED' | 'RISK_REJECTED' | 'FAILED' | 'PENDING' | 'CANCELLED'
   rejectCode: string | null
   rejectDetail: string | null
   fillPrice: string | null
+  commission: string | null
   source: string
   createdAt: string
+  resolvedAt: string | null
 }
 export interface PositionSize {
   entry: string

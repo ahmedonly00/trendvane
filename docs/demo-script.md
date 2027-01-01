@@ -25,6 +25,7 @@
 | 13 | **Backtests** → "EMA 20/50 cross" → Check → Save → Run on BTCUSD (2000 bars). | Rules only, no AI: entries at the next bar's open with spread, slippage and commission. Net P&L, win rate, drawdown, equity curve and every trade. The warning under 30 trades, and "past results do not predict future results". |
 | 14 | On **BTCUSD**, "Set price alert": rises to a level just above the price. Wait up to a minute. | The level is checked every 30 s on live prices; the bell shows the hit, and clicking it opens the market. A level already passed is refused ("already at or above"); forex and gold alerts wait while the market is closed. |
 | 15 | **Settings → Notifications**: Turn on for this browser (allow), then **Send a test notification**. Open Mailpit (http://localhost:8025). | The bell has it at once; a browser notification and an email follow within about 10 s. Email and push can each be turned off; signing out turns push off for that browser. |
+| 16 | **Trading**: Limit, BUY BTCUSD about 1% below the ask, with a stop below it. Then another Limit just below the ask. | The far one waits in the order log with Cancel; a limit above the ask is refused with a reason. The near one fills when the ask reaches it (checked every 5 s), goes through the same risk checks, charges commission (Comm. column) and the bell says so. |
 
 **Likely questions**
 - *Is this real money?* No. Paper account only; no broker is connected.

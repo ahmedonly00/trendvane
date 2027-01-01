@@ -77,7 +77,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["cancel"];
+        post: operations["cancel_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -580,6 +580,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trading/orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trading/position-size": {
         parameters: {
             query?: never;
@@ -963,6 +979,7 @@ export interface components {
         OrderDto: {
             /** Format: uuid */
             analysisId?: string;
+            commission?: string;
             /** Format: date-time */
             createdAt?: string;
             fillPrice?: string;
@@ -971,14 +988,18 @@ export interface components {
             mode?: string;
             /** Format: uuid */
             positionId?: string;
+            price?: string;
             rejectCode?: string;
             rejectDetail?: string;
+            /** Format: date-time */
+            resolvedAt?: string;
             side?: string;
             source?: string;
             status?: string;
             stopLoss?: string;
             symbol?: string;
             takeProfit?: string;
+            type?: string;
             volume?: string;
         };
         PagedAlertDto: {
@@ -1038,10 +1059,12 @@ export interface components {
         PlaceOrder: {
             /** Format: uuid */
             analysisId?: string;
+            price?: number;
             side: string;
             stopLoss: number;
             symbol: string;
             takeProfit?: number;
+            type?: string;
             volume: number;
         };
         PositionDto: {
@@ -1049,6 +1072,7 @@ export interface components {
             closeReason?: string;
             /** Format: date-time */
             closedAt?: string;
+            commission?: string;
             currentPrice?: string;
             entryPrice?: string;
             /** Format: uuid */
@@ -1347,7 +1371,7 @@ export interface operations {
             };
         };
     };
-    cancel: {
+    cancel_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -2200,6 +2224,28 @@ export interface operations {
             };
         };
     };
+    cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderDto"];
+                };
+            };
+        };
+    };
     positionSize: {
         parameters: {
             query: {
@@ -2207,6 +2253,7 @@ export interface operations {
                 side: string;
                 stopLoss: number;
                 riskPct?: number;
+                price?: number;
             };
             header?: never;
             path?: never;

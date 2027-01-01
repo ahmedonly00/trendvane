@@ -44,9 +44,9 @@ Paper account reset, the position-size helper and the admin page were added on 1
 - No support/resistance zones such as order blocks or fair-value gaps, no follow-up chat, no alerts.
 
 ## Paper trading
-- Fills at the bid or ask with **no slippage or commission**.
-- Stops and targets fill exactly at their level; a price gap through a stop is not modelled.
-- Market orders only (no limit or stop orders).
+- Fills at the live bid or ask (or the simulated spread where the plan has a last price only). No extra random slippage: the price moving between checks is the slippage. Commission is charged in full at the fill: 7 USD a lot for forex and gold, 0.1% of the value for crypto, none for indices (the backtester's defaults), and counts towards risk per trade and the daily loss limit.
+- Stops and targets are checked every 5 s. A stop fills at the current price, so a jump through it fills worse than the stop; a target fills at its level, never better.
+- Limit and stop orders wait for their price (checked every 5 s) and are good until cancelled; at most 20 per account. When reached they go through every risk check again with the market as it is then, and a refusal is final (the user is told). Orders cannot be edited (cancel and place again). The kill switch and an account reset cancel them. No partial fills, stop-limit, trailing stops or expiry times.
 - The daily loss limit resets at midnight in the user's timezone.
 - **No live trading and no broker connection** (MT5 via MetaApi is planned for later, demo account first).
 
