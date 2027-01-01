@@ -27,11 +27,17 @@ class RefreshToken {
     private UUID replacedBy;
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+    @Column(name = "user_agent")
+    private String userAgent;
+    @Column(name = "ip_address")
+    private String ipAddress;
 
     protected RefreshToken() {
     }
 
-    RefreshToken(UUID userId, String tokenHash, UUID familyId, Instant expiresAt) {
+    RefreshToken(UUID userId, String tokenHash, UUID familyId, Instant expiresAt, String userAgent, String ipAddress) {
+        this.userAgent = userAgent;
+        this.ipAddress = ipAddress;
         this.id = UUID.randomUUID();
         this.userId = userId;
         this.tokenHash = tokenHash;

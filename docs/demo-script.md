@@ -26,6 +26,7 @@
 | 14 | On **BTCUSD**, "Set price alert": rises to a level just above the price. Wait up to a minute. | The level is checked every 30 s on live prices; the bell shows the hit, and clicking it opens the market. A level already passed is refused ("already at or above"); forex and gold alerts wait while the market is closed. |
 | 15 | **Settings → Notifications**: Turn on for this browser (allow), then **Send a test notification**. Open Mailpit (http://localhost:8025). | The bell has it at once; a browser notification and an email follow within about 10 s. Email and push can each be turned off; signing out turns push off for that browser. |
 | 16 | **Trading**: Limit, BUY BTCUSD about 1% below the ask, with a stop below it. Then another Limit just below the ask. | The far one waits in the order log with Cancel; a limit above the ask is refused with a reason. The near one fills when the ask reaches it (checked every 5 s), goes through the same risk checks, charges commission (Comm. column) and the bell says so. |
+| 17 | Sign in on a second browser (or a private window), then **Settings → Signed-in devices** on the first. Sign the second one out. | Each device shows its browser, address and last activity. The second browser is sent to the sign-in page on its next click: it does not keep working until its token expires. |
 
 **Likely questions**
 - *Is this real money?* No. Paper account only; no broker is connected.

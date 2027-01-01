@@ -17,4 +17,13 @@ public final class CurrentUser {
         throw new ApiException(org.springframework.http.HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED",
             "Authentication required");
     }
+
+    /** The signed-in session (refresh-token family) of this request; null for tokens issued before sessions had ids. */
+    public static UUID sessionId() {
+        if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken t) {
+            String sid = t.getToken().getClaimAsString("sid");
+            return sid == null ? null : UUID.fromString(sid);
+        }
+        return null;
+    }
 }

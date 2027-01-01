@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext'
 import { Panel } from '../components/Card'
 import { FormError, FormField } from '../components/FormField'
 import { NotificationSettingsPanel } from '../components/NotificationSettingsPanel'
+import { SessionsPanel } from '../components/SessionsPanel'
 
 // The browser's IANA list leaves out "UTC" itself, so it is added first.
 const ZONES = ['UTC', ...Intl.supportedValuesOf('timeZone').filter((z) => z !== 'UTC')]
@@ -110,6 +111,7 @@ export function SettingsPage() {
           </div>
         </div>
       </Panel>
+      <SessionsPanel />
       <NotificationSettingsPanel email={user?.email} />
     </div>
   )
