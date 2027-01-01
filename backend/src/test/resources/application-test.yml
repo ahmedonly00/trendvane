@@ -11,6 +11,7 @@ trendvane:
   market:
     binance:
       stream-enabled: false       # no live WebSocket in tests
+    retention-enabled: false      # tests call CandleRetention.purge() themselves
   clock:
     fixed: 2026-12-16T12:00:00Z   # a Wednesday: market-hours rules see an open market whatever day the tests run
 springdoc:
