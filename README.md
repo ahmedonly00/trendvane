@@ -12,7 +12,7 @@ Every price, level and indicator comes from deterministic code. The AI (Claude) 
 | Analysis | Trend, higher-timeframe bias, entry / stop / targets / reward:risk, or No trade with reasons. Claude explains the result; without a key a labelled template summary is used. History and detail pages. |
 | Paper trading | Market orders with a mandatory stop, 12 deterministic risk checks, a position-size helper, idempotent orders, stop/target marking every 5 s, manual close, account reset, kill switch, ledger reconciliation |
 | Backtests | Rule strategies (indicator conditions, stop in ATR, target in R, risk %) replayed over up to 5,000 recent candles with spread, slippage and commission: net P&L, win rate, profit factor, drawdown, expectancy, equity curve and trade list |
-| Alerts and notifications | One-shot price alerts (rises to / falls to), checked every 30 s on fresh prices of open markets; a hit shows in the header bell with a link to the market |
+| Alerts and notifications | One-shot price alerts (rises to / falls to), checked every 30 s on fresh prices of open markets; a hit shows in the header bell with a link to the market, and is sent by email and as a browser notification (each switchable in Settings) |
 | Admin | Admin page (for `ADMIN_EMAILS` users): trading halt for everyone, ledger check, data-feed status, user list |
 | Watchlist and dashboard | Last price, day change, recent analyses, account summary |
 
@@ -29,7 +29,7 @@ docker compose --profile app up -d --build
 | URL | What |
 |---|---|
 | http://localhost:8080 | The app |
-| http://localhost:8025 | Mailpit: password-reset emails in dev |
+| http://localhost:8025 | Mailpit: catches every email in dev (password resets, alerts) |
 | http://localhost:8081/actuator/health | Backend health |
 
 ### `.env`
@@ -39,9 +39,18 @@ docker compose --profile app up -d --build
 | `TWELVEDATA_API_KEY` | Forex and gold | Those instruments show "No market data" |
 | `ANTHROPIC_API_KEY` | AI explanations (model `claude-haiku-5-5`) | Analyses use a template summary, labelled "AI unavailable" |
 | `ADMIN_EMAILS` | Comma-separated emails that get the ADMIN role when they register (Admin page) | No admins |
+| `MAIL_*` | Real email (see **Email** below) | Emails go to Mailpit only |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Browser notifications (command in `.env.example`) | Settings says browser notifications are not set up |
 | `API_DOCS_ENABLED` | `true` serves the API description at `/v3/api-docs` and Swagger UI at `/swagger-ui.html` (backend port 8081). Developer machines only. | Both answer 404 (default) |
 
 Crypto needs no key. Keys live in `.env` only, which git ignores. Never put a key in `.env.example`.
+
+### Email
+Any SMTP service works. Two free ones:
+- **Brevo** (300 emails a day): create an account, verify the address you will send from (Senders), then SMTP & API → SMTP gives the login and a key. Set `MAIL_HOST=smtp-relay.brevo.com`, `MAIL_PORT=587`, `MAIL_USERNAME=<SMTP login>`, `MAIL_PASSWORD=<SMTP key>`, `MAIL_SMTP_AUTH=true`, `MAIL_STARTTLS=true`, `MAIL_FROM=<the verified address>`.
+- **Gmail** (personal testing; about 500 a day): turn on 2-step verification, create an app password, and set `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_USERNAME` and `MAIL_FROM` to the Gmail address, `MAIL_PASSWORD=<app password>`, `MAIL_SMTP_AUTH=true`, `MAIL_STARTTLS=true`.
+
+Then `docker compose --profile app up -d backend` and use **Settings → Notifications → Send a test notification**.
 
 ## Tests
 ```bash

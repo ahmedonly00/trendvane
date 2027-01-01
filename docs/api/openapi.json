@@ -764,6 +764,48 @@
         "tags" : [ "notification-controller" ]
       }
     },
+    "/api/v1/notifications/push-subscriptions" : {
+      "post" : {
+        "operationId" : "subscribe",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PushSubscription"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "notification-controller" ]
+      }
+    },
+    "/api/v1/notifications/push-subscriptions/remove" : {
+      "post" : {
+        "operationId" : "unsubscribe",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PushEndpoint"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "notification-controller" ]
+      }
+    },
     "/api/v1/notifications/read-all" : {
       "post" : {
         "operationId" : "readAll",
@@ -781,6 +823,72 @@
               }
             },
             "description" : "OK"
+          }
+        },
+        "tags" : [ "notification-controller" ]
+      }
+    },
+    "/api/v1/notifications/settings" : {
+      "get" : {
+        "operationId" : "settings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NotificationSettings"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "notification-controller" ]
+      },
+      "put" : {
+        "operationId" : "saveSettings",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EmailSetting"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NotificationSettings"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "notification-controller" ]
+      }
+    },
+    "/api/v1/notifications/test" : {
+      "post" : {
+        "operationId" : "test",
+        "responses" : {
+          "202" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "string",
+                    "format" : "uuid"
+                  }
+                }
+              }
+            },
+            "description" : "Accepted"
           }
         },
         "tags" : [ "notification-controller" ]
@@ -1647,6 +1755,15 @@
           }
         }
       },
+      "EmailSetting" : {
+        "type" : "object",
+        "properties" : {
+          "emailEnabled" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "emailEnabled" ]
+      },
       "EquityPoint" : {
         "type" : "object",
         "properties" : {
@@ -1982,6 +2099,24 @@
           }
         }
       },
+      "NotificationSettings" : {
+        "type" : "object",
+        "properties" : {
+          "emailEnabled" : {
+            "type" : "boolean"
+          },
+          "pushAvailable" : {
+            "type" : "boolean"
+          },
+          "pushDevices" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "vapidPublicKey" : {
+            "type" : "string"
+          }
+        }
+      },
       "OrderDto" : {
         "type" : "object",
         "properties" : {
@@ -2259,6 +2394,47 @@
             "type" : "string"
           }
         }
+      },
+      "PushEndpoint" : {
+        "type" : "object",
+        "properties" : {
+          "endpoint" : {
+            "type" : "string",
+            "maxLength" : 2048,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "endpoint" ]
+      },
+      "PushKeys" : {
+        "type" : "object",
+        "properties" : {
+          "auth" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "p256dh" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "auth", "p256dh" ]
+      },
+      "PushSubscription" : {
+        "type" : "object",
+        "properties" : {
+          "endpoint" : {
+            "type" : "string",
+            "maxLength" : 2048,
+            "minLength" : 0
+          },
+          "keys" : {
+            "$ref" : "#/components/schemas/PushKeys"
+          }
+        },
+        "required" : [ "endpoint", "keys" ]
       },
       "QuoteDto" : {
         "type" : "object",
