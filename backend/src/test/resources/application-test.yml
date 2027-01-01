@@ -4,6 +4,8 @@ trendvane:
   admin-emails: admin@example.com
   trading:
     jobs-enabled: false
+  alerts:
+    jobs-enabled: false           # tests call AlertService.evaluate() themselves
   clock:
     fixed: 2026-12-16T12:00:00Z   # a Wednesday: market-hours rules see an open market whatever day the tests run
 springdoc:

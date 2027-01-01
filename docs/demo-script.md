@@ -23,6 +23,7 @@
 | 11 | Optional, as an admin (email in `ADMIN_EMAILS` when the account was registered): **Admin**. Halt all trading, show it on a user's Trading page, then resume. **Run now** on the ledger check. | One switch stops every user's orders. Every balance is checked against its ledger. The feed status shows which data sources are configured. |
 | 12 | **Reset paper account** (Trading page, with no open positions). | A fresh 10,000.00 account; the order log is kept. |
 | 13 | **Backtests** → "EMA 20/50 cross" → Check → Save → Run on BTCUSD (2000 bars). | Rules only, no AI: entries at the next bar's open with spread, slippage and commission. Net P&L, win rate, drawdown, equity curve and every trade. The warning under 30 trades, and "past results do not predict future results". |
+| 14 | On **BTCUSD**, "Set price alert": rises to a level just above the price. Wait up to a minute. | The level is checked every 30 s on live prices; the bell shows the hit, and clicking it opens the market. A level already passed is refused ("already at or above"); forex and gold alerts wait while the market is closed. |
 
 **Likely questions**
 - *Is this real money?* No. Paper account only; no broker is connected.
