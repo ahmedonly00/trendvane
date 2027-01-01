@@ -3,7 +3,7 @@
 // that the frontend reads fails `tsc` here, naming the field. The hand types stay the source of truth for
 // nullability and narrow unions, which the generated schema does not express.
 import type { AdminUser, AdminUsers } from './admin'
-import type { Analysis } from './analysis'
+import type { Analysis, ChatMessage, ChatThread } from './analysis'
 import type { AppNotification, Inbox, PriceAlert } from './alerts'
 import type { Backtest, BacktestSummary, BacktestTrade, Condition, Costs, EquityPoint, Metrics, Strategy, StrategyDefinition, Validation } from './backtest'
 import type { Me, TokenResponse } from './client'
@@ -34,6 +34,8 @@ export type Contract = [
   Matches<Mismatch<Me, S['Me']>>,
   Matches<Mismatch<TokenResponse, S['TokenResponse']>>, // login and password change
   Matches<Mismatch<Paged<Analysis>, S['PagedAnalysisDto']>>,
+  Matches<Mismatch<ChatThread, S['ChatThread']>>,
+  Matches<Mismatch<ChatMessage, S['MessageDto']>>,
   Matches<Mismatch<Paged<Order>, S['PagedOrderDto']>>,
   Matches<Mismatch<Paged<Position>, S['PagedPositionDto']>>,
   Matches<Mismatch<Instrument, S['Instrument']>>,

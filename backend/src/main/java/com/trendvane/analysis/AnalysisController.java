@@ -4,6 +4,7 @@ import com.trendvane.shared.Paged;
 import com.trendvane.shared.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -23,10 +24,15 @@ class AnalysisController {
     record CreateRequest(@NotBlank String symbol, @NotBlank String timeframe) {
     }
 
-    private final AnalysisService analyses;
+    record AskRequest(@NotBlank @Size(max = 500) String question) {
+    }
 
-    AnalysisController(AnalysisService analyses) {
+    private final AnalysisService analyses;
+    private final AnalysisChatService chat;
+
+    AnalysisController(AnalysisService analyses, AnalysisChatService chat) {
         this.analyses = analyses;
+        this.chat = chat;
     }
 
     @PostMapping
@@ -44,5 +50,15 @@ class AnalysisController {
     @GetMapping("/{id}")
     AnalysisService.AnalysisDto get(@PathVariable UUID id) {
         return analyses.get(CurrentUser.id(), id);
+    }
+
+    @GetMapping("/{id}/messages")
+    AnalysisChatService.ChatThread messages(@PathVariable UUID id) {
+        return chat.thread(CurrentUser.id(), id);
+    }
+
+    @PostMapping("/{id}/messages")
+    AnalysisChatService.ChatThread ask(@PathVariable UUID id, @Valid @RequestBody AskRequest req) {
+        return chat.ask(CurrentUser.id(), id, req.question());
     }
 }

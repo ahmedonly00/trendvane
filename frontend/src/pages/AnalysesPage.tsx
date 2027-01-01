@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useAnalyses, useAnalysis } from '../api/analysis'
 import { AnalysisPanel } from '../components/AnalysisPanel'
+import { AnalysisChat } from '../components/AnalysisChat'
 import { Pager } from '../components/Pager'
 import { useInstruments } from '../api/market'
 
@@ -68,6 +69,7 @@ export function AnalysisDetailPage() {
         <>
           <p className="text-xs text-slate-500">Created {new Date(a.data.createdAt).toLocaleString()}. Prices are as of the analysis time, not live.</p>
           <div className="@container"><AnalysisPanel a={a.data} /></div>
+          <AnalysisChat analysisId={a.data.id} />
         </>
       )}
     </div>

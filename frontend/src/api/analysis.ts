@@ -51,3 +51,28 @@ export function useCreateAnalysis() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['analyses'] }),
   })
 }
+
+export interface ChatMessage {
+  id: number
+  role: 'USER' | 'ASSISTANT'
+  content: string
+  model: string | null
+  createdAt: string
+}
+export interface ChatThread {
+  available: boolean
+  questionsLeft: number
+  messages: ChatMessage[]
+}
+
+const chatPath = (id: string) => `/analyses/${encodeURIComponent(id)}/messages`
+
+export const useAnalysisChat = (id: string) => useQuery({ queryKey: ['analysis-chat', id], queryFn: () => api<ChatThread>(chatPath(id)) })
+
+export function useAskAnalysis(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (question: string) => api<ChatThread>(chatPath(id), { method: 'POST', body: { question } }),
+    onSuccess: (t) => qc.setQueryData(['analysis-chat', id], t),
+  })
+}

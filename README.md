@@ -9,7 +9,7 @@ Every price, level and indicator comes from deterministic code. The AI (Claude) 
 |---|---|
 | Accounts | Register, log in, refresh, log out, password reset (email via Mailpit in dev), profile and timezone, signed-in devices with sign-out (one or all others, immediate) |
 | Markets | BTC and ETH (Binance), 7 forex pairs and gold (Twelve Data). Candles M5–D1, EMA 20/50/200, RSI, ATR, MACD, Bollinger, support and resistance on the chart. Every chart shows its source and LIVE / STALE / UNAVAILABLE. |
-| Analysis | Trend, higher-timeframe bias, entry / stop / targets / reward:risk, or No trade with reasons. Claude explains the result; without a key a labelled template summary is used. History and detail pages. |
+| Analysis | Trend, higher-timeframe bias, entry / stop / targets / reward:risk, or No trade with reasons. Claude explains the result; without a key a labelled template summary is used. History and detail pages. Follow-up questions on an analysis, answered from that analysis only (every number checked). |
 | Paper trading | Market, limit and stop orders with a mandatory stop, commission per fill, stops that fill at the market after a gap, 13 deterministic risk checks, a position-size helper, idempotent orders, stop/target marking every 5 s, manual close, account reset, kill switch, ledger reconciliation |
 | Backtests | Rule strategies (indicator conditions, stop in ATR, target in R, risk %) replayed over up to 5,000 recent candles with spread, slippage and commission: net P&L, win rate, profit factor, drawdown, expectancy, equity curve and trade list |
 | Alerts and notifications | One-shot price alerts (rises to / falls to), checked every 30 s on fresh prices of open markets; a hit shows in the header bell with a link to the market, and is sent by email and as a browser notification (each switchable in Settings) |
@@ -37,7 +37,7 @@ docker compose --profile app up -d --build
 |---|---|---|
 | `JWT_SECRET` | Login. Any random string of 32+ bytes (`openssl rand -base64 48`) | The backend will not start |
 | `TWELVEDATA_API_KEY` | Forex and gold | Those instruments show "No market data" |
-| `ANTHROPIC_API_KEY` | AI explanations (model `claude-haiku-5-5`) | Analyses use a template summary, labelled "AI unavailable" |
+| `ANTHROPIC_API_KEY` | AI explanations (model `claude-haiku-5-5`) | Analyses use a template summary, labelled "AI unavailable"; follow-up questions are not offered |
 | `ADMIN_EMAILS` | Comma-separated emails that get the ADMIN role when they register (Admin page) | No admins |
 | `MAIL_*` | Real email (see **Email** below) | Emails go to Mailpit only |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Browser notifications (command in `.env.example`) | Settings says browser notifications are not set up |

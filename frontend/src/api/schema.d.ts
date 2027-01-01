@@ -116,6 +116,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analyses/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["messages"];
+        put?: never;
+        post: operations["ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -822,6 +838,9 @@ export interface components {
             takeProfit2?: string;
             timeframe?: string;
         };
+        AskRequest: {
+            question: string;
+        };
         BacktestDto: {
             costs?: components["schemas"]["Costs"];
             /** Format: date-time */
@@ -864,6 +883,12 @@ export interface components {
         ChangePassword: {
             currentPassword: string;
             newPassword: string;
+        };
+        ChatThread: {
+            available?: boolean;
+            messages?: components["schemas"]["MessageDto"][];
+            /** Format: int32 */
+            questionsLeft?: number;
         };
         Condition: {
             left?: string;
@@ -976,6 +1001,15 @@ export interface components {
             id?: string;
             role?: string;
             timezone?: string;
+        };
+        MessageDto: {
+            content?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: int64 */
+            id?: number;
+            model?: string;
+            role?: string;
         };
         Metrics: {
             /** Format: int32 */
@@ -1517,6 +1551,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AnalysisDto"];
+                };
+            };
+        };
+    };
+    messages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatThread"];
+                };
+            };
+        };
+    };
+    ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatThread"];
                 };
             };
         };

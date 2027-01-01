@@ -27,8 +27,14 @@ final class Guardrail {
             return out;
         }
         if (in.summary().length() > 400) out.add("summary longer than 400 characters");
+        out.addAll(textViolations(in.allText(), factsJson));
+        return out;
+    }
+
+    /** Numbers not copied from factsJson and promissory phrases in free text. */
+    static List<String> textViolations(String text, String factsJson) {
+        List<String> out = new ArrayList<>();
         Set<String> allowed = numbersIn(factsJson);
-        String text = in.allText();
         Matcher m = NUMBER.matcher(text);
         while (m.find()) {
             String n = normalise(m.group());
