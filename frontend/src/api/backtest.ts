@@ -11,7 +11,7 @@ export const OPS = [
   { value: 'crossesAbove', label: 'crosses above' },
   { value: 'crossesBelow', label: 'crosses below' },
 ] as const
-export const STRATEGY_TIMEFRAMES = ['M5', 'M15', 'M30', 'H1', 'H4', 'D1'] as const
+export const STRATEGY_TIMEFRAMES = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'] as const
 
 export interface Condition { left: string; op: string; right: string }
 export interface StrategyDefinition {

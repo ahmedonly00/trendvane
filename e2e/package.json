@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Browser checks of the demo flow against a running stack (docker compose --profile app up).",
   "scripts": {
-    "test": "node markets.mjs && node trading.mjs && node orders.mjs && node admin.mjs && node history.mjs && node backtest.mjs && node alerts.mjs && node notifications.mjs && node sessions.mjs && node analysis.mjs && node chat.mjs"
+    "test": "node markets.mjs && node trading.mjs && node orders.mjs && node admin.mjs && node history.mjs && node backtest.mjs && node alerts.mjs && node notifications.mjs && node sessions.mjs && node analysis.mjs && node chat.mjs && node zones.mjs"
   },
   "dependencies": {
     "playwright-core": "^1.66.0"

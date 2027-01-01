@@ -4,6 +4,7 @@ import com.trendvane.instrument.Instrument;
 import com.trendvane.marketdata.Candle;
 import com.trendvane.marketdata.Quote;
 import com.trendvane.marketdata.Timeframe;
+import com.trendvane.technical.FairValueGaps;
 import com.trendvane.technical.Indicators;
 import com.trendvane.technical.Levels;
 import com.trendvane.technical.Swings;
@@ -13,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +25,7 @@ import java.util.Map;
  */
 public final class AnalysisEngine {
 
-    public static final String VERSION = "ta-1.0.0";
+    public static final String VERSION = "ta-1.1.0";
     static final int MIN_BARS = 210;
     static final double MIN_RR = 1.5;
     // 90 s: Twelve Data timestamps have minute resolution (see RiskEngine.maxQuoteAge).
@@ -72,7 +74,7 @@ public final class AnalysisEngine {
         Frame f = Frame.of(tfBars);
         Frame h = Frame.of(htfBars);
         Bias tfBias = bias(f);
-        Bias htfBias = tf == htf ? tfBias : bias(h); // shortcut: D1 has no higher timeframe here (no W1), so it is its own HTF
+        Bias htfBias = tf == htf ? tfBias : bias(h); // W1 is the top timeframe, so it is its own HTF
         double atr = f.atr;
         double tol = 0.25 * atr;
         double ref = quote != null ? quote.mid().doubleValue() : f.close;
@@ -100,6 +102,12 @@ public final class AnalysisEngine {
         facts.put("levels", Map.of(
             "supports", sr.supports().stream().map(l -> fmt(l.price(), prec)).toList(),
             "resistances", sr.resistances().stream().map(l -> fmt(l.price(), prec)).toList()));
+        facts.put("zones", Map.of(
+            "support", sr.supports().stream().map(l -> zone(l, prec)).toList(),
+            "resistance", sr.resistances().stream().map(l -> zone(l, prec)).toList()));
+        facts.put("fairValueGaps", FairValueGaps.open(Indicators.highs(tfBars), Indicators.lows(tfBars), 100, 0.1 * atr).stream()
+            .sorted(Comparator.comparingDouble(g -> Math.max(0, Math.max(g.low() - ref, ref - g.high()))))
+            .limit(4).map(g -> gap(g, prec)).toList());
         int pct = atrPercentile(f.atrSeries);
         String regime = pct > 95 ? "EXTREME" : pct > 75 ? "HIGH" : pct < 25 ? "LOW" : "NORMAL";
         facts.put("volatility", Map.of("regime", regime, "atrPercentile", String.valueOf(pct)));
@@ -183,6 +191,22 @@ public final class AnalysisEngine {
             "target", r.size() > 1 ? fmt(r.get(1).price(), prec) : "none", "invalidation", s.isEmpty() ? "none" : fmt(s.getFirst().price(), prec)));
         if (!s.isEmpty()) m.put("bearish", Map.of("trigger", "acceptance below " + fmt(s.getFirst().price(), prec),
             "target", s.size() > 1 ? fmt(s.get(1).price(), prec) : "none", "invalidation", r.isEmpty() ? "none" : fmt(r.getFirst().price(), prec)));
+        return m;
+    }
+
+    private static Map<String, Object> zone(Levels.Level l, int prec) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("low", fmt(l.low(), prec));
+        m.put("high", fmt(l.high(), prec));
+        m.put("touches", String.valueOf(l.touches()));
+        return m;
+    }
+
+    private static Map<String, Object> gap(FairValueGaps.Gap g, int prec) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("type", g.type().name());
+        m.put("low", fmt(g.low(), prec));
+        m.put("high", fmt(g.high(), prec));
         return m;
     }
 

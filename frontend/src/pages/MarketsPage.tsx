@@ -41,8 +41,16 @@ export function MarketsPage() {
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const shown = analysis && analysis.symbol === symbol && analysis.timeframe === tf ? analysis : null
   const lines = useMemo<ChartLine[]>(() => {
-    if (!shown || shown.status !== 'SETUP') return []
-    const l: ChartLine[] = [{ price: +shown.entry!, color: '#38bdf8', title: 'Entry' }, { price: +shown.stopLoss!, color: '#f43f5e', title: 'SL' }]
+    if (!shown) return []
+    const l: ChartLine[] = []
+    // nearest support and resistance zone: dashed edges (one line when the zone is a single price)
+    for (const [z, color, name] of [[shown.facts.zones?.support[0], '#34d399', 'Support'], [shown.facts.zones?.resistance[0], '#fb7185', 'Resistance']] as const) {
+      if (!z) continue
+      l.push({ price: +z.low, color, title: name, dashed: true })
+      if (z.high !== z.low) l.push({ price: +z.high, color, title: '', dashed: true })
+    }
+    if (shown.status !== 'SETUP') return l
+    l.push({ price: +shown.entry!, color: '#38bdf8', title: 'Entry' }, { price: +shown.stopLoss!, color: '#f43f5e', title: 'SL' })
     if (shown.takeProfit1) l.push({ price: +shown.takeProfit1, color: '#10b981', title: 'TP1' })
     if (shown.takeProfit2) l.push({ price: +shown.takeProfit2, color: '#10b981', title: 'TP2' })
     return l

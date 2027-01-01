@@ -16,7 +16,7 @@ Paper account reset, the position-size helper and the admin page were added on 1
 - **Rate limits**: Twelve Data free plan, 8 requests/minute and 800/day, shared by all users. Over the limit the app shows stale or unavailable data; it never estimates. Our counter uses clock minutes while Twelve Data counts a rolling minute, so a burst across a minute boundary can still get an HTTP 429 from them (handled the same way). Open forex or gold paper positions use part of the daily budget all day.
 - **Market hours (our own rule)**: forex, gold and indices trade in trading days of 17:00 to 17:00 New York time. The weekend (Friday 17:00 to Sunday 17:00; 22:00 UTC in winter, 21:00 in summer) and the holidays in `trendvane.market.holidays` (Christmas Day and New Year's Day through 2030) are closed, even though Twelve Data keeps quoting. While closed, prices show MARKET CLOSED with the reason, analyses say No trade, and new orders, manual closes, stop/target fills and kill-switch closes wait for the open. **Not modelled:** Good Friday and other US exchange holidays for indices and gold, early closes (24 and 31 Dec), and the indices' daily breaks. Add dates to `trendvane.market.holidays` as needed.
 - **Timestamps**: Twelve Data prices are stamped to the minute, so their staleness limit is 90 s (crypto 10 s).
-- Polling every few seconds, no WebSocket streaming. No M1 or W1 candles. Data checks cover stale bars and quotes, not gaps.
+- Polling every few seconds, no WebSocket streaming. Data checks cover stale bars and quotes, not gaps.
 - Binance public data is geo-restricted in some regions.
 - **Licence**: free-plan data is for personal or internal use. A public launch needs a display licence.
 
@@ -38,10 +38,10 @@ Paper account reset, the position-size helper and the admin page were added on 1
 
 ## Analysis
 - The rule score is **uncalibrated**: a rule count, not a probability. Calibrating it needs a backtester.
-- Daily (D1) analyses use D1 as their own higher timeframe (no weekly data).
+- Daily (D1) analyses use W1 as their higher timeframe; W1 analyses use W1 as their own.
 - Explanations come from `claude-haiku-5-5`. Without `ANTHROPIC_API_KEY`, or if a reply fails the number check twice, a labelled template is used.
 - Each user can run 20 analyses per hour. There is no global token budget or cost dashboard.
-- No support/resistance zones such as order blocks or fair-value gaps.
+- Zones span the clustered swing prices (a single swing is a zone of zero height). Fair-value gaps are three-bar gaps in the last 100 bars at least 0.1 ATR tall, trimmed as price trades back in; the nearest 4 are kept. No order blocks: their definitions vary too much to compute one reliably. Zones do not yet change the setup rules.
 - Follow-up questions see only the stored analysis, never live prices: an answer about an old analysis describes the market as it was then. Up to 20 questions per analysis and 30 per user per hour. An answer with a number not in the analysis is retried once, then refused ("Try rephrasing"); nothing is saved. Two questions sent at the same moment can take an analysis to 21.
 
 ## Paper trading

@@ -27,6 +27,29 @@ function Row({ label, value }: { label: string; value: string | null }) {
   )
 }
 
+const range = (low: string, high: string) => (low === high ? low : `${low} – ${high}`)
+
+/** Nearest support/resistance zones and open price gaps, as computed by the rules. */
+function Zones({ a }: { a: Analysis }) {
+  const z = a.facts.zones
+  const gaps = a.facts.fairValueGaps ?? []
+  if (!z && gaps.length === 0) return null // analyses made before zones existed
+  const rows = [
+    ...(z?.resistance ?? []).map((r) => ({ k: `r${r.low}${r.high}`, label: 'Resistance', value: `${range(r.low, r.high)} · ${r.touches}×` })),
+    ...(z?.support ?? []).map((r) => ({ k: `s${r.low}${r.high}`, label: 'Support', value: `${range(r.low, r.high)} · ${r.touches}×` })),
+    ...gaps.map((g) => ({ k: `g${g.low}${g.high}`, label: g.type === 'BULLISH' ? 'Open gap (bullish)' : 'Open gap (bearish)', value: range(g.low, g.high) })),
+  ]
+  return (
+    <details className="text-sm" data-testid="zones">
+      <summary className="cursor-pointer text-slate-400">Zones and open gaps ({rows.length})</summary>
+      <div className="mt-2 space-y-1">
+        {rows.map((r) => <Row key={r.k} label={r.label} value={r.value} />)}
+        <p className="text-xs text-slate-500">Zones span clustered swing prices; × is how many swings formed them. Gaps are price ranges not yet traded back through.</p>
+      </div>
+    </details>
+  )
+}
+
 /** Labels which parts are computed by rules and which are the AI's wording. */
 export function AnalysisPanel({ a }: { a: Analysis }) {
   const i = a.interpretation
@@ -59,6 +82,7 @@ export function AnalysisPanel({ a }: { a: Analysis }) {
             {(a.facts.noTradeReasons ?? []).map((r) => <li key={r}>{REASON[r] ?? r}</li>)}
           </ul>
         )}
+        <Zones a={a} />
         <p className="text-xs text-slate-500">
           Data: {a.dataSource}{a.dataAsOf ? ` · as of ${new Date(a.dataAsOf).toLocaleString()}` : ''} · engine {a.engineVersion}
         </p>
