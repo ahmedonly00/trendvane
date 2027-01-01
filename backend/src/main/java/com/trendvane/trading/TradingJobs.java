@@ -25,7 +25,10 @@ class TradingJobs {
 
     @Scheduled(fixedDelay = 5_000, initialDelay = 10_000)
     void mark() {
-        if (Boolean.TRUE.equals(redis.opsForValue().setIfAbsent("lock:marking", node, Duration.ofSeconds(4)))) trading.markAll();
+        if (Boolean.TRUE.equals(redis.opsForValue().setIfAbsent("lock:marking", node, Duration.ofSeconds(4)))) {
+            trading.triggerPending(); // first, so a position opened now is marked in the same round
+            trading.markAll();
+        }
     }
 
     @Scheduled(fixedDelay = 300_000, initialDelay = 60_000)

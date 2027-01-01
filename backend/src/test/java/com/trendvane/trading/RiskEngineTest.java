@@ -24,7 +24,7 @@ class RiskEngineTest {
         new BigDecimal("10000"), DEFAULTS, 0, BigDecimal.ZERO, BigDecimal.ZERO, false, NOW, null);
 
     static RiskEngine.Intent buy(String vol, String sl, String tp) {
-        return new RiskEngine.Intent("BUY", new BigDecimal(vol), new BigDecimal(sl), tp == null ? null : new BigDecimal(tp));
+        return new RiskEngine.Intent("MARKET", "BUY", new BigDecimal(vol), new BigDecimal(sl), tp == null ? null : new BigDecimal(tp), null);
     }
 
     static String code(RiskEngine.Intent in, UnaryOperator<RiskEngine.Context> change) {
@@ -53,26 +53,26 @@ class RiskEngineTest {
     @Test
     void sizeIsRoundedDownCappedAndRefusedWhenTooSmall() {
         Quote q = OK.quote(); // ask 100.10
-        // stop 99.00 -> 1.10 risk per lot; 1% of 10,000 = 100 USD -> 90.9 lots, capped at the profile's 5
-        RiskEngine.Size capped = RiskEngine.size(BTC, true, q, new BigDecimal("99.00"), BigDecimal.ONE, new BigDecimal("10000"),
+        // stop 99.00 -> 1.10 risk per lot plus 0.10 commission (0.1% of 100.10); 100 USD -> 83 lots, capped at the profile's 5
+        RiskEngine.Size capped = RiskEngine.size(BTC, true, q, null, new BigDecimal("99.00"), BigDecimal.ONE, new BigDecimal("10000"),
             new BigDecimal("1"), DEFAULTS, BigDecimal.ZERO).orElseThrow();
         assertThat(capped.volume()).isEqualTo("5");
         assertThat(capped.limitedBy()).isEqualTo("MAX_LOT");
-        assertThat(capped.riskUsd()).isEqualTo("5.50");
-        // stop 70.10 -> 30 per lot; 100 USD -> 3.333.. rounded down to the 0.01 step
-        assertThat(RiskEngine.size(BTC, true, q, new BigDecimal("70.10"), BigDecimal.ONE, new BigDecimal("10000"),
-            new BigDecimal("1"), DEFAULTS, BigDecimal.ZERO).orElseThrow().volume()).isEqualTo("3.33");
+        assertThat(capped.riskUsd()).isEqualTo("6.00");
+        // stop 70.10 -> 30 per lot plus 0.10 commission; 100 USD -> 3.322.. rounded down to the 0.01 step
+        assertThat(RiskEngine.size(BTC, true, q, null, new BigDecimal("70.10"), BigDecimal.ONE, new BigDecimal("10000"),
+            new BigDecimal("1"), DEFAULTS, BigDecimal.ZERO).orElseThrow().volume()).isEqualTo("3.32");
         // exposure cap 10% x 2 leverage = 2,000 USD; with 1,990 already open only 0.09 lots (9.01 USD) still fit
-        RiskEngine.Size exposure = RiskEngine.size(BTC, true, q, new BigDecimal("99.00"), BigDecimal.ONE, new BigDecimal("10000"),
+        RiskEngine.Size exposure = RiskEngine.size(BTC, true, q, null, new BigDecimal("99.00"), BigDecimal.ONE, new BigDecimal("10000"),
             new BigDecimal("1"), DEFAULTS, new BigDecimal("1990")).orElseThrow();
         assertThat(exposure.volume()).isEqualTo("0.09");
         assertThat(exposure.limitedBy()).isEqualTo("EXPOSURE");
-        RiskEngine.Size tiny = RiskEngine.size(BTC, true, q, new BigDecimal("70.10"), BigDecimal.ONE, new BigDecimal("10"),
+        RiskEngine.Size tiny = RiskEngine.size(BTC, true, q, null, new BigDecimal("70.10"), BigDecimal.ONE, new BigDecimal("10"),
             new BigDecimal("1"), DEFAULTS, BigDecimal.ZERO).orElseThrow();
         assertThat(tiny.volume()).isNull(); // 0.10 USD allowed, the minimum lot risks 0.30
-        assertThat(RiskEngine.size(BTC, true, q, new BigDecimal("101.00"), BigDecimal.ONE, new BigDecimal("10000"),
+        assertThat(RiskEngine.size(BTC, true, q, null, new BigDecimal("101.00"), BigDecimal.ONE, new BigDecimal("10000"),
             new BigDecimal("1"), DEFAULTS, BigDecimal.ZERO)).isEmpty(); // stop above a BUY entry
-        assertThat(RiskEngine.size(BTC, false, q, new BigDecimal("130.00"), BigDecimal.ONE, new BigDecimal("10000"),
+        assertThat(RiskEngine.size(BTC, false, q, null, new BigDecimal("130.00"), BigDecimal.ONE, new BigDecimal("10000"),
             new BigDecimal("1"), DEFAULTS, BigDecimal.ZERO).orElseThrow().entry()).isEqualTo("100.00"); // SELL enters at the bid
     }
 
@@ -80,7 +80,7 @@ class RiskEngineTest {
     void sizedVolumeIsAcceptedEvenWhenCentRoundingTouchesTheExposureCap() {
         // 1,984.985 open + 0.15 lots x 100.10 = 15.015 -> exactly the 2,000 cap, but evaluate() rounds 15.015 up to 15.02
         BigDecimal existing = new BigDecimal("1984.985");
-        RiskEngine.Size s = RiskEngine.size(BTC, true, OK.quote(), new BigDecimal("99.00"), BigDecimal.ONE, new BigDecimal("10000"),
+        RiskEngine.Size s = RiskEngine.size(BTC, true, OK.quote(), null, new BigDecimal("99.00"), BigDecimal.ONE, new BigDecimal("10000"),
             new BigDecimal("1"), DEFAULTS, existing).orElseThrow();
         RiskEngine.Context c = with(OK, false, false, "ACTIVE", OK.quote(), 2.0, BigDecimal.ONE, 0, existing, BigDecimal.ZERO, false);
         assertThat(RiskEngine.evaluate(buy(s.volume(), "99.00", null), c).code()).isNull();
@@ -105,7 +105,40 @@ class RiskEngineTest {
     void validOrderPasses() {
         RiskEngine.Decision d = RiskEngine.evaluate(good, OK);
         assertThat(d.approved()).isTrue();
-        assertThat(d.snapshot()).containsEntry("entry", "100.10").containsEntry("riskUsd", "1.10");
+        // 1.10 from the stop plus 0.10 commission (0.1% of one BTC lot at 100.10)
+        assertThat(d.snapshot()).containsEntry("entry", "100.10").containsEntry("riskUsd", "1.20").containsEntry("commissionUsd", "0.10");
+    }
+
+    @Test
+    void pendingOrdersAreCheckedAtTheirOwnPriceAndMustWaitForIt() {
+        // market: bid 100.00, ask 100.10
+        RiskEngine.Intent buyLimit = new RiskEngine.Intent("LIMIT", "BUY", BigDecimal.ONE, new BigDecimal("94.00"), null, new BigDecimal("95.00"));
+        RiskEngine.Decision d = RiskEngine.evaluate(buyLimit, OK);
+        assertThat(d.approved()).isTrue();
+        assertThat(d.snapshot()).containsEntry("entry", "95.00").containsEntry("riskUsd", "1.10"); // 1.00 + 0.095 commission
+        assertThat(RiskEngine.evaluate(new RiskEngine.Intent("LIMIT", "BUY", BigDecimal.ONE, new BigDecimal("99.00"), null,
+            new BigDecimal("100.10")), OK).detail()).isEqualTo("A buy limit must be below the current ask 100.10; use a market order to trade at that price now.");
+        assertThat(RiskEngine.evaluate(new RiskEngine.Intent("STOP", "BUY", BigDecimal.ONE, new BigDecimal("99.00"), null,
+            new BigDecimal("100.05")), OK).code()).isEqualTo("RISK_INVALID_PRICE");                      // a buy stop waits above the ask
+        assertThat(RiskEngine.evaluate(new RiskEngine.Intent("STOP", "BUY", BigDecimal.ONE, new BigDecimal("106.00"), null,
+            new BigDecimal("105.00")), OK).code()).isEqualTo("RISK_INVALID_STOP");                       // stop above a buy's entry
+        assertThat(RiskEngine.evaluate(new RiskEngine.Intent("LIMIT", "SELL", BigDecimal.ONE, new BigDecimal("106.00"), null,
+            new BigDecimal("99.90")), OK).detail()).isEqualTo("A sell limit must be above the current bid 100.00; use a market order to trade at that price now.");
+        assertThat(RiskEngine.evaluate(new RiskEngine.Intent("STOP", "SELL", BigDecimal.ONE, new BigDecimal("101.00"), null,
+            new BigDecimal("100.00")), OK).detail()).isEqualTo("A sell stop must be below the current bid 100.00.");
+        assertThat(RiskEngine.evaluate(new RiskEngine.Intent("STOP", "SELL", BigDecimal.ONE, new BigDecimal("101.00"), null,
+            new BigDecimal("99.00")), OK).approved()).isTrue();
+    }
+
+    @Test
+    void commissionFollowsTheAssetClass() {
+        Instrument eur = new Instrument("EURUSD", "FX", "Euro", new BigDecimal("0.0001"), 5, new BigDecimal("100000"),
+            new BigDecimal("0.01"), new BigDecimal("0.01"), new BigDecimal("50"), "USD", "TWELVEDATA", "EUR/USD", true);
+        Instrument nas = new Instrument("NAS100", "INDEX", "Nasdaq", BigDecimal.ONE, 1, BigDecimal.ONE,
+            new BigDecimal("0.1"), new BigDecimal("0.1"), new BigDecimal("50"), "USD", "TWELVEDATA", "NDX", true);
+        assertThat(RiskEngine.commissionUsd(eur, new BigDecimal("1.08"), new BigDecimal("0.10"), BigDecimal.ONE)).isEqualByComparingTo("0.70");
+        assertThat(RiskEngine.commissionUsd(BTC, new BigDecimal("50000"), new BigDecimal("0.5"), BigDecimal.ONE)).isEqualByComparingTo("25.00");
+        assertThat(RiskEngine.commissionUsd(nas, new BigDecimal("21000"), BigDecimal.ONE, BigDecimal.ONE)).isEqualByComparingTo("0");
     }
 
     @Test
@@ -142,9 +175,9 @@ class RiskEngineTest {
 
     @Test
     void riskAndExposureLimitsAreExactAtTheBoundary() {
-        // risk = (100.10 - SL) x vol; 1% of 10,000 = 100 USD
-        assertThat(code(buy("5", "80.10", null), c -> c)).as("risk 100.00 is allowed").isNotEqualTo("RISK_MAX_RISK_EXCEEDED");
-        assertThat(code(buy("5", "80.09", null), c -> c)).isEqualTo("RISK_MAX_RISK_EXCEEDED");
+        // risk = (100.10 - SL) x vol + commission (0.1% of 5 x 100.10 = 0.50); 1% of 10,000 = 100 USD
+        assertThat(code(buy("5", "80.20", null), c -> c)).as("risk 100.00 is allowed").isNotEqualTo("RISK_MAX_RISK_EXCEEDED");
+        assertThat(code(buy("5", "80.19", null), c -> c)).isEqualTo("RISK_MAX_RISK_EXCEEDED");
         // notional 100.10 x 19.98 > 2000; with 1 lot existing 1899.90 + 100.10 = 2000.00 passes
         assertThat(code(good, c -> with(c, false, false, "ACTIVE", c.quote(), 2.0, BigDecimal.ONE, 0, new BigDecimal("1899.90"), BigDecimal.ZERO, false))).isNull();
         assertThat(code(good, c -> with(c, false, false, "ACTIVE", c.quote(), 2.0, BigDecimal.ONE, 0, new BigDecimal("1899.91"), BigDecimal.ZERO, false))).isEqualTo("RISK_MAX_EXPOSURE");

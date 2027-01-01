@@ -83,14 +83,17 @@ class PaperTradingTest {
             .andExpect(jsonPath("$.balance").value("10000.00")).andExpect(jsonPath("$.mode").value("SIMULATED"));
         String o = order(auth, "k1", body("BUY", "2", "98.00", "110.00")).andExpect(status().isCreated())
             .andExpect(jsonPath("$.status").value("FILLED")).andExpect(jsonPath("$.fillPrice").value("100.10"))
+            .andExpect(jsonPath("$.type").value("MARKET")).andExpect(jsonPath("$.commission").value("0.20")) // 0.1% of 2 x 100.10
             .andReturn().getResponse().getContentAsString();
         String pos = JsonPath.read(o, "$.positionId");
         setBtc("101.00", "101.10");
         mvc.perform(get("/api/v1/trading/positions").header("Authorization", auth))
             .andExpect(jsonPath("$.items[0].unrealisedPnl").value("1.80")).andExpect(jsonPath("$.items[0].currentPrice").value("101.00"));
         mvc.perform(post("/api/v1/trading/positions/" + pos + "/close").header("Authorization", auth))
-            .andExpect(jsonPath("$.realisedPnl").value("1.80")).andExpect(jsonPath("$.closeReason").value("MANUAL"));
-        mvc.perform(get("/api/v1/trading/account").header("Authorization", auth)).andExpect(jsonPath("$.balance").value("10001.80"));
+            .andExpect(jsonPath("$.realisedPnl").value("1.80")).andExpect(jsonPath("$.closeReason").value("MANUAL"))
+            .andExpect(jsonPath("$.commission").value("0.20"));
+        // 10,000 - 0.20 commission at the fill + 1.80 realised
+        mvc.perform(get("/api/v1/trading/account").header("Authorization", auth)).andExpect(jsonPath("$.balance").value("10001.60"));
         mvc.perform(post("/api/v1/trading/positions/" + pos + "/close").header("Authorization", auth)).andExpect(status().isConflict());
     }
 
@@ -142,17 +145,19 @@ class PaperTradingTest {
     void markingClosesAtStopAndTargetForBothSides() throws Exception {
         String longPos = JsonPath.read(order(auth, "m1", body("BUY", "1", "99.00", "102.00")).andReturn().getResponse().getContentAsString(), "$.positionId");
         String shortPos = JsonPath.read(order(auth, "m2", body("SELL", "2", "101.50", "98.00")).andReturn().getResponse().getContentAsString(), "$.positionId");
-        setBtc("98.90", "99.00"); // long stop hit (bid <= 99); short not yet at target (ask 99.00 > 98)
+        setBtc("98.90", "99.00"); // long stop hit (bid 98.90 went through 99); short not yet at target (ask 99.00 > 98)
         trading.markAll();
         setBtc("97.80", "97.90"); // short target hit (ask <= 98)
         trading.markAll();
         String closed = mvc.perform(get("/api/v1/trading/positions?status=CLOSED").header("Authorization", auth)).andReturn().getResponse().getContentAsString();
-        // long: (99.00 - 100.10) x 1 = -1.10 ; short: (100.00 - 98.00) x 2 = +4.00
-        assertThat(JsonPath.<List<String>>read(closed, "$.items[?(@.id=='" + longPos + "')].realisedPnl")).containsExactly("-1.10");
+        // long: the stop fills at the market after the gap, (98.90 - 100.10) x 1 = -1.20 ; short: at its target, (100.00 - 98.00) x 2 = +4.00
+        assertThat(JsonPath.<List<String>>read(closed, "$.items[?(@.id=='" + longPos + "')].realisedPnl")).containsExactly("-1.20");
+        assertThat(JsonPath.<List<String>>read(closed, "$.items[?(@.id=='" + longPos + "')].closePrice")).containsExactly("98.90");
         assertThat(JsonPath.<List<String>>read(closed, "$.items[?(@.id=='" + longPos + "')].closeReason")).containsExactly("STOP_LOSS");
         assertThat(JsonPath.<List<String>>read(closed, "$.items[?(@.id=='" + shortPos + "')].realisedPnl")).containsExactly("4.00");
         assertThat(JsonPath.<List<String>>read(closed, "$.items[?(@.id=='" + shortPos + "')].closeReason")).containsExactly("TAKE_PROFIT");
-        mvc.perform(get("/api/v1/trading/account").header("Authorization", auth)).andExpect(jsonPath("$.balance").value("10002.90"));
+        // -1.20 + 4.00 realised, -0.10 and -0.20 commission
+        mvc.perform(get("/api/v1/trading/account").header("Authorization", auth)).andExpect(jsonPath("$.balance").value("10002.50"));
         String acct = jdbc.queryForObject("SELECT account_id::text FROM positions WHERE id = ?::uuid", String.class, longPos);
         assertThat(trading.reconcile()).noneMatch(p -> p.startsWith(acct)); // other tests corrupt their own accounts on purpose
     }
@@ -187,14 +192,15 @@ class PaperTradingTest {
 
     @Test
     void positionSizeIsTheLargestVolumeTheRiskCheckAccepts() throws Exception {
-        // 1% of 10,000 = 100 USD; ask 100.10, stop 70.10 -> 30 USD per lot -> 3.333 lots (BTC step 0.001)
+        // 1% of 10,000 = 100 USD; ask 100.10, stop 70.10 -> 30 USD per lot + 0.10 commission -> 3.322 lots (BTC step 0.001)
         mvc.perform(get("/api/v1/trading/position-size").header("Authorization", auth)
                 .param("symbol", "BTCUSD").param("side", "BUY").param("stopLoss", "70.10"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.volume").value("3.333")).andExpect(jsonPath("$.maxRiskUsd").value("100.00"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.volume").value("3.322")).andExpect(jsonPath("$.maxRiskUsd").value("100.00"))
             .andExpect(jsonPath("$.riskUsd").value("99.99")).andExpect(jsonPath("$.entry").value("100.10"))
             .andExpect(jsonPath("$.limitedBy").value("RISK"));
-        order(auth, "s1", body("BUY", "3.334", "70.10", null)).andExpect(jsonPath("$.code").value("RISK_MAX_RISK_EXCEEDED"));
-        order(auth, "s2", body("BUY", "3.333", "70.10", null)).andExpect(jsonPath("$.status").value("FILLED"));
+        // 3.323 lots: 99.69 + 0.33 commission = 100.02
+        order(auth, "s1", body("BUY", "3.323", "70.10", null)).andExpect(jsonPath("$.code").value("RISK_MAX_RISK_EXCEEDED"));
+        order(auth, "s2", body("BUY", "3.322", "70.10", null)).andExpect(jsonPath("$.status").value("FILLED"));
 
         mvc.perform(get("/api/v1/trading/position-size").header("Authorization", auth)
                 .param("symbol", "BTCUSD").param("side", "BUY").param("stopLoss", "101.00"))
@@ -222,7 +228,8 @@ class PaperTradingTest {
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OPEN_POSITIONS"));
         setBtc("101.00", "101.10");
         mvc.perform(post("/api/v1/trading/positions/" + pos + "/close").header("Authorization", auth)).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/trading/account").header("Authorization", auth)).andExpect(jsonPath("$.balance").value("10000.90"));
+        // +0.90 realised, -0.10 commission
+        mvc.perform(get("/api/v1/trading/account").header("Authorization", auth)).andExpect(jsonPath("$.balance").value("10000.80"));
 
         mvc.perform(post("/api/v1/trading/account/reset").header("Authorization", auth))
             .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value("10000.00")).andExpect(jsonPath("$.openPositions").value(0));
@@ -235,7 +242,8 @@ class PaperTradingTest {
         order(auth, "r2", body("BUY", "1", "98.00", null)).andExpect(jsonPath("$.status").value("FILLED"));
 
         // today's loss on the closed account still counts after the reset
-        jdbc.update("UPDATE positions SET realised_pnl = -1000 WHERE id = ?::uuid", pos);
+        // (the daily loss is read from the ledger, which includes commissions)
+        jdbc.update("UPDATE ledger_entries SET amount = -1000 WHERE position_id = ?::uuid AND type = 'REALISED_PNL'", pos);
         order(auth, "r3", body("BUY", "0.5", "98.00", null)).andExpect(jsonPath("$.code").value("RISK_DAILY_LOSS_LIMIT"));
     }
 
@@ -301,5 +309,89 @@ class PaperTradingTest {
         mvc.perform(put("/api/v1/trading/risk-profile").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
             .content("{\"maxRiskPctPerTrade\":2,\"maxLot\":1,\"maxOpenPositions\":3,\"maxExposurePctPerInstrument\":20,\"maxDailyLossPct\":4}"))
             .andExpect(jsonPath("$.maxOpenPositions").value(3)).andExpect(jsonPath("$.killSwitch").value(false));
+    }
+
+    static String pending(String side, String type, String price, String vol, String sl) {
+        return "{\"symbol\":\"BTCUSD\",\"side\":\"%s\",\"type\":\"%s\",\"price\":%s,\"volume\":%s,\"stopLoss\":%s}"
+            .formatted(side, type, price, vol, sl);
+    }
+
+    String notificationTitles() throws Exception {
+        return mvc.perform(get("/api/v1/notifications").header("Authorization", auth)).andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void limitOrderWaitsForItsPriceThenFillsAtTheMarketAndTellsTheUser() throws Exception {
+        String o = order(auth, "p1", pending("BUY", "LIMIT", "95.00", "1", "93.00")).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.status").value("PENDING")).andExpect(jsonPath("$.type").value("LIMIT"))
+            .andExpect(jsonPath("$.price").value("95.00")).andExpect(jsonPath("$.fillPrice").doesNotExist())
+            .andReturn().getResponse().getContentAsString();
+        String id = JsonPath.read(o, "$.id");
+        assertThat(trading.triggerPending()).isZero();                   // ask 100.10: not there yet
+        mvc.perform(get("/api/v1/trading/account").header("Authorization", auth)).andExpect(jsonPath("$.openPositions").value(0));
+        setBtc("94.80", "94.90");                                        // the ask fell through 95
+        assertThat(trading.triggerPending()).isEqualTo(1);
+        assertThat(trading.triggerPending()).isZero();                   // once only
+        String orders = mvc.perform(get("/api/v1/trading/orders").header("Authorization", auth)).andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<String>>read(orders, "$.items[?(@.id=='" + id + "')].status")).containsExactly("FILLED");
+        assertThat(JsonPath.<List<String>>read(orders, "$.items[?(@.id=='" + id + "')].fillPrice")).containsExactly("94.90"); // no worse than 95
+        assertThat(JsonPath.<List<String>>read(orders, "$.items[?(@.id=='" + id + "')].commission")).containsExactly("0.09");
+        mvc.perform(get("/api/v1/trading/positions").header("Authorization", auth)).andExpect(jsonPath("$.items[0].entryPrice").value("94.90"));
+        assertThat(notificationTitles()).contains("Your BUY limit 1 BTCUSD filled at 94.90");
+    }
+
+    @Test
+    void stopOrderFillsAtTheMarketAfterAGap() throws Exception {
+        order(auth, "p2", pending("BUY", "STOP", "102.00", "1", "100.50")).andExpect(jsonPath("$.status").value("PENDING"));
+        setBtc("103.00", "103.10");                                      // jumped over 102
+        assertThat(trading.triggerPending()).isEqualTo(1);
+        mvc.perform(get("/api/v1/trading/positions").header("Authorization", auth)).andExpect(jsonPath("$.items[0].entryPrice").value("103.10"));
+    }
+
+    @Test
+    void aFillTheRiskChecksNowRefuseIsFinalAndTheUserIsTold() throws Exception {
+        String id = JsonPath.read(order(auth, "p3", pending("SELL", "LIMIT", "105.00", "1", "107.00"))
+            .andExpect(jsonPath("$.status").value("PENDING")).andReturn().getResponse().getContentAsString(), "$.id");
+        setBtc("108.00", "108.10");                                      // gapped past the stop: selling now would start beyond it
+        assertThat(trading.triggerPending()).isZero();
+        String orders = mvc.perform(get("/api/v1/trading/orders").header("Authorization", auth)).andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<String>>read(orders, "$.items[?(@.id=='" + id + "')].status")).containsExactly("RISK_REJECTED");
+        assertThat(JsonPath.<List<String>>read(orders, "$.items[?(@.id=='" + id + "')].rejectCode")).containsExactly("RISK_INVALID_STOP");
+        mvc.perform(get("/api/v1/trading/account").header("Authorization", auth)).andExpect(jsonPath("$.openPositions").value(0));
+        assertThat(notificationTitles()).contains("Your SELL limit 1 BTCUSD was not filled");
+    }
+
+    @Test
+    void pendingOrdersAreValidatedCancelledAndCapped() throws Exception {
+        order(auth, "v1", pending("BUY", "LIMIT", "101.00", "1", "99.00")).andExpect(status().isUnprocessableContent())
+            .andExpect(jsonPath("$.code").value("RISK_INVALID_PRICE"));
+        order(auth, "v2", "{\"symbol\":\"BTCUSD\",\"side\":\"BUY\",\"type\":\"LIMIT\",\"volume\":1,\"stopLoss\":93}")
+            .andExpect(status().isBadRequest());                          // no price
+        order(auth, "v3", "{\"symbol\":\"BTCUSD\",\"side\":\"BUY\",\"price\":95,\"volume\":1,\"stopLoss\":93}")
+            .andExpect(status().isBadRequest());                          // a market order takes no price
+        order(auth, "v4", pending("BUY", "TRAILING", "95.00", "1", "93.00")).andExpect(status().isBadRequest());
+
+        String id = JsonPath.read(order(auth, "c1", pending("BUY", "LIMIT", "95.00", "1", "93.00")).andReturn().getResponse().getContentAsString(), "$.id");
+        String other = TestAuth.newUserBearer(mvc);
+        mvc.perform(post("/api/v1/trading/orders/" + id + "/cancel").header("Authorization", other)).andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/trading/orders/" + id + "/cancel").header("Authorization", auth)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("CANCELLED"));
+        mvc.perform(post("/api/v1/trading/orders/" + id + "/cancel").header("Authorization", auth)).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("ORDER_NOT_PENDING"));
+        setBtc("94.80", "94.90");
+        trading.triggerPending();
+        mvc.perform(get("/api/v1/trading/account").header("Authorization", auth)).andExpect(jsonPath("$.openPositions").value(0));
+
+        setBtc("100.00", "100.10");
+        for (int i = 1; i <= TradingService.MAX_PENDING_ORDERS; i++) {   // volumes differ so none looks like a duplicate
+            order(auth, "cap" + i, pending("BUY", "LIMIT", "95.00", "0.0" + (i < 10 ? "0" : "") + i, "93.00")).andExpect(status().isCreated());
+        }
+        order(auth, "cap21", pending("BUY", "LIMIT", "95.00", "0.5", "93.00")).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("TOO_MANY_PENDING_ORDERS"));
+        // the kill switch cancels them all
+        mvc.perform(post("/api/v1/trading/kill-switch").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"enabled\":true,\"closePositions\":true}")).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders o JOIN paper_accounts a ON a.id = o.account_id "
+            + "WHERE o.status = 'PENDING' AND a.user_id = (SELECT user_id FROM orders WHERE id = ?::uuid)", Integer.class, id)).isZero();
     }
 }
