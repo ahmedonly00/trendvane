@@ -113,6 +113,7 @@ export function MarketsPage() {
                 <button className="btn-ghost" onClick={() => toggleWatch.mutate()} disabled={toggleWatch.isPending} aria-pressed={watched}>
                   {watched ? '★ Watching' : '☆ Watch'}
                 </button>
+                <Link className="btn-ghost" to={`/alerts?symbol=${encodeURIComponent(symbol)}`}>🔔 Set price alert</Link>
               </div>
             </header>
 

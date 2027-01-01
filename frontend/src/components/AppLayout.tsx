@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
+import { NotificationBell } from './NotificationBell'
 
 const NAV = [
   { to: '/', label: 'Dashboard', end: true },
   { to: '/markets', label: 'Markets' },
   { to: '/analyses', label: 'Analyses' },
   { to: '/trading', label: 'Paper trading' },
+  { to: '/alerts', label: 'Alerts' },
   { to: '/backtests', label: 'Backtests' },
   { to: '/settings', label: 'Settings' },
 ]
@@ -30,6 +32,7 @@ export function AppLayout() {
             {nav.map((n) => <NavLink key={n.to} to={n.to} end={n.end} className={link}>{n.label}</NavLink>)}
           </nav>
           <div className="ml-auto flex items-center gap-3 text-sm">
+            <NotificationBell />
             <span className="hidden text-slate-400 sm:inline">{user?.displayName}</span>
             <button className="btn-ghost px-3 py-1" onClick={logout}>Sign out</button>
           </div>

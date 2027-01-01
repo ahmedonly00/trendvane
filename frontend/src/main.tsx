@@ -9,6 +9,7 @@ import { DashboardPage } from './pages/DashboardPage'
 import { MarketsPage } from './pages/MarketsPage'
 import { AnalysesPage, AnalysisDetailPage } from './pages/AnalysesPage'
 import { TradingPage } from './pages/TradingPage'
+import { AlertsPage } from './pages/AlertsPage'
 import { BacktestsPage } from './pages/BacktestsPage'
 import { LoginPage } from './pages/LoginPage'
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordPages'
@@ -48,6 +49,7 @@ const router = createBrowserRouter([
       { path: 'analyses', element: <AnalysesPage /> },
       { path: 'analyses/:id', element: <AnalysisDetailPage /> },
       { path: 'trading', element: <TradingPage /> },
+      { path: 'alerts', element: <AlertsPage /> },
       { path: 'backtests', element: <BacktestsPage /> },
       { path: 'backtests/:id', element: <BacktestsPage /> },
       { path: 'settings', element: <SettingsPage /> },

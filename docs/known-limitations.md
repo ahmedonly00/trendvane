@@ -13,7 +13,7 @@ Paper account reset, the position-size helper and the admin page were added on 1
 ## Market data
 - **Indices (US30, NAS100, SPX500)** show "No market data". They need a paid Twelve Data plan (SPX: Pro, NDX: Grow) or a broker feed.
 - **Forex and gold spreads are simulated**: the free plan gives a last price only, so bid/ask = price ± a fixed spread (FX 1 pip, gold 0.30). This is labelled on screen.
-- **Rate limits**: Twelve Data free plan, 8 requests/minute and 800/day, shared by all users. Over the limit the app shows stale or unavailable data; it never estimates. Open forex or gold paper positions use part of the daily budget all day.
+- **Rate limits**: Twelve Data free plan, 8 requests/minute and 800/day, shared by all users. Over the limit the app shows stale or unavailable data; it never estimates. Our counter uses clock minutes while Twelve Data counts a rolling minute, so a burst across a minute boundary can still get an HTTP 429 from them (handled the same way). Open forex or gold paper positions use part of the daily budget all day.
 - **Market hours (our own rule)**: forex, gold and indices trade in trading days of 17:00 to 17:00 New York time. The weekend (Friday 17:00 to Sunday 17:00; 22:00 UTC in winter, 21:00 in summer) and the holidays in `trendvane.market.holidays` (Christmas Day and New Year's Day through 2030) are closed, even though Twelve Data keeps quoting. While closed, prices show MARKET CLOSED with the reason, analyses say No trade, and new orders, manual closes, stop/target fills and kill-switch closes wait for the open. **Not modelled:** Good Friday and other US exchange holidays for indices and gold, early closes (24 and 31 Dec), and the indices' daily breaks. Add dates to `trendvane.market.holidays` as needed.
 - **Timestamps**: Twelve Data prices are stamped to the minute, so their staleness limit is 90 s (crypto 10 s).
 - Polling every few seconds, no WebSocket streaming. No M1 or W1 candles. Data checks cover stale bars and quotes, not gaps.
@@ -27,6 +27,12 @@ Paper account reset, the position-size helper and the admin page were added on 1
 - Drawdown is measured on closed trades, not bar by bar.
 - Strategies cannot be edited; save a new one. Deleting a strategy keeps its past backtests.
 - A result with fewer than 30 trades carries a warning; none of it predicts future results.
+
+## Price alerts and notifications
+- In-app only (the bell, refreshed every 30 s): no email or push yet.
+- Alerts are checked every 30 s against the mid price of a fresh quote (at most 2 minutes old), only while the market is open. A level touched and left between two checks is missed; closed markets and stale prices never fire.
+- One-shot: an alert fires once, then moves to history. Up to 50 active alerts per user.
+- Forex and gold checks share the Twelve Data budget (8 requests a minute) with charts and paper trading; when it is used up, checks wait for the next round.
 
 ## Analysis
 - The rule score is **uncalibrated**: a rule count, not a probability. Calibrating it needs a backtester.
