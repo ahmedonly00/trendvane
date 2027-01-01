@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, setAccessToken } from './client'
+import { api, ApiError, setAccessToken, takeEvents } from './client'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -51,5 +51,14 @@ describe('api client', () => {
     const auth = (i: number) => (fetchMock.mock.calls[i][1]!.headers as Record<string, string>).Authorization
     expect(auth(0)).toBeUndefined()
     expect(auth(1)).toBe('Bearer expired')
+  })
+})
+
+describe('takeEvents', () => {
+  it('returns complete events and keeps a partial one for the next chunk', () => {
+    const [events, rest] = takeEvents('event:quote\ndata:{"a":1}\n\nevent:quote\ndata: {"b":2}\n\nevent:quote\ndata:{"c"')
+    expect(events).toEqual(['{"a":1}', '{"b":2}'])
+    expect(rest).toBe('event:quote\ndata:{"c"')
+    expect(takeEvents(rest + ':3}\n\n')[0]).toEqual(['{"c":3}'])
   })
 })

@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
-import { api } from './client'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { api, readEvents } from './client'
 
 export type DataStatus = 'LIVE' | 'STALE' | 'UNAVAILABLE' | 'CLOSED'
 export const TIMEFRAMES = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'] as const
@@ -71,8 +72,36 @@ export const useIndicators = (symbol: string, tf: Timeframe) =>
     refetchInterval: 60_000,
   })
 
-export const useQuote = (symbol: string) =>
-  useQuery({ queryKey: ['quote', symbol], queryFn: () => api<QuoteDto>(`/instruments/${encodeURIComponent(symbol)}/quote`), refetchInterval: 5_000 })
+/** Live quote pushed by the server; polls every 5 s while the stream is down (and slowly as a safety net). */
+export function useQuote(symbol: string) {
+  const qc = useQueryClient()
+  const [streaming, setStreaming] = useState(false)
+  useEffect(() => {
+    if (!symbol) return
+    const ctrl = new AbortController()
+    void (async () => {
+      while (!ctrl.signal.aborted) {
+        try {
+          await readEvents(`/stream/quotes?symbols=${encodeURIComponent(symbol)}`, (d) => {
+            const q = JSON.parse(d) as QuoteDto
+            setStreaming(true)
+            qc.setQueryData(['quote', q.symbol], q)
+          }, ctrl.signal)
+        } catch {
+          /* network error or abort: polling covers the gap */
+        }
+        setStreaming(false)
+        await new Promise((r) => setTimeout(r, 2_000)) // the server ends each stream after 5 minutes; reconnect
+      }
+    })()
+    return () => ctrl.abort()
+  }, [symbol, qc])
+  return useQuery({
+    queryKey: ['quote', symbol],
+    queryFn: () => api<QuoteDto>(`/instruments/${encodeURIComponent(symbol)}/quote`),
+    refetchInterval: streaming ? 30_000 : 5_000,
+  })
+}
 
 export const useWatchlist = () =>
   useQuery({ queryKey: ['watchlist'], queryFn: () => api<WatchItem[]>('/watchlist'), refetchInterval: 10_000 })

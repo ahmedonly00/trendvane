@@ -73,6 +73,12 @@ public class MarketDataService {
     }
 
     /** Latest bid/ask, cached briefly in Redis. Empty when no provider can supply it. */
+    /** Stores a quote where {@link #quote} reads it; used by the REST fetch and by streaming feeds. */
+    void cacheQuote(Quote q, Duration ttl) {
+        redis.opsForValue().set("md:quote:" + q.symbol(), q.bid().toPlainString() + "|" + q.ask().toPlainString() + "|"
+            + q.asOf().toEpochMilli() + "|" + q.source() + "|" + q.spreadSimulated(), ttl);
+    }
+
     public Optional<Quote> quote(String symbol) {
         Instrument inst = instruments.require(symbol);
         String key = "md:quote:" + inst.symbol();
@@ -90,8 +96,7 @@ public class MarketDataService {
                 log.warn("Rejected insane quote for {}: {}/{}", inst.symbol(), q.bid(), q.ask());
                 return Optional.empty();
             }
-            redis.opsForValue().set(key, q.bid().toPlainString() + "|" + q.ask().toPlainString() + "|"
-                + q.asOf().toEpochMilli() + "|" + q.source() + "|" + q.spreadSimulated(), provider.quoteTtl());
+            cacheQuote(q, provider.quoteTtl());
             return Optional.of(q);
         } catch (ProviderException e) {
             log.warn("Quote fetch failed for {}: {}", inst.symbol(), e.getMessage());

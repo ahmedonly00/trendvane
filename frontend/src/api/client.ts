@@ -101,3 +101,39 @@ export async function api<T>(path: string, opts: RequestOptions = {}, retried = 
   const text = await res.text()
   return (text ? JSON.parse(text) : undefined) as T
 }
+
+/** Splits complete server-sent events off the front of buf: their data fields, and what is left over. */
+export function takeEvents(buf: string): [string[], string] {
+  const out: string[] = []
+  let i
+  while ((i = buf.indexOf('\n\n')) >= 0) {
+    const data = buf.slice(0, i).split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).replace(/^ /, '')).join('\n')
+    if (data) out.push(data)
+    buf = buf.slice(i + 2)
+  }
+  return [out, buf]
+}
+
+/** Reads a server-sent event stream with the bearer token (EventSource cannot send one); returns when the server ends it. */
+export async function readEvents(path: string, onData: (data: string) => void, signal: AbortSignal, retried = false): Promise<void> {
+  const res = await fetch(`/api/v1${path}`, {
+    headers: { Accept: 'text/event-stream', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
+    credentials: 'same-origin',
+    signal,
+  })
+  if (res.status === 401 && !retried) {
+    if (await refreshSession()) return readEvents(path, onData, signal, true)
+    onSessionLost()
+    return
+  }
+  if (!res.ok || !res.body) throw new Error(`stream failed: ${res.status}`)
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buf = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) return
+    const [events, rest] = takeEvents(buf + value)
+    buf = rest
+    events.forEach(onData)
+  }
+}
