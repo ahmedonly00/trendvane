@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { disablePush } from '../api/push'
 import { api, onUnauthenticated, refreshSession, sessionUser, setAccessToken, type Me, type TokenResponse } from '../api/client'
 
 interface AuthState {
@@ -48,6 +49,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const logout = useCallback(async () => {
+    // a shared browser must not keep getting this user's notifications; needs the session, so before logout
+    await disablePush().catch(() => {})
     try {
       await api('/auth/logout', { method: 'POST' })
     } catch {

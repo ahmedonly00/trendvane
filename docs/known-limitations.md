@@ -29,7 +29,9 @@ Paper account reset, the position-size helper and the admin page were added on 1
 - A result with fewer than 30 trades carries a warning; none of it predicts future results.
 
 ## Price alerts and notifications
-- In-app only (the bell, refreshed every 30 s): no email or push yet.
+- Each notification is shown under the bell and, as the user chooses, sent by email and browser push within about 10 s. Delivery is at most once: a backend crash in the middle of sending loses those emails and pushes (the bell keeps them). Notifications more than 30 minutes old when sent (the backend was down) stay in-app only.
+- Email goes through whatever SMTP service `.env` names; free plans have daily caps (Brevo 300, Gmail about 500), shared by all users. Emails are plain text. Accounts' email addresses are not verified, so a mistyped address receives that account's alerts until the user turns email off.
+- Browser push works in Chrome, Edge, Firefox and Safari (macOS, and iOS 16.4+ once the site is added to the home screen), only over HTTPS or on localhost. The server only sends to those browsers' own push services. A browser keeps push until its user turns it off or signs out, up to 10 browsers per user.
 - Alerts are checked every 30 s against the mid price of a fresh quote (at most 2 minutes old), only while the market is open. A level touched and left between two checks is missed; closed markets and stale prices never fire.
 - One-shot: an alert fires once, then moves to history. Up to 50 active alerts per user.
 - Forex and gold checks share the Twelve Data budget (8 requests a minute) with charts and paper trading; when it is used up, checks wait for the next round.
@@ -50,6 +52,6 @@ Paper account reset, the position-size helper and the admin page were added on 1
 
 ## Accounts and operations
 - Email and password only: no Google/Apple sign-in, 2FA, session list or billing.
-- Password-reset emails go to Mailpit in dev; a real mail server must be configured for anything else.
+- Emails go to Mailpit in dev; set `MAIL_*` in `.env` for a real provider (README, Email).
 - Single-machine Docker Compose; no deployment, backups or monitoring set up.
 - Backend dependency vulnerability scanning is not set up; the frontend's `npm audit` showed 0 known vulnerabilities on 18 Dec 2026.

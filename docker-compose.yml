@@ -34,8 +34,17 @@ services:
       DB_USER: trendvane
       DB_PASSWORD: ${POSTGRES_PASSWORD:-trendvane_dev_password}
       REDIS_HOST: redis
-      MAIL_HOST: mailpit
-      MAIL_PORT: 1025
+      # Mailpit catches every email in dev (http://localhost:8025); set MAIL_* in .env for a real provider (README)
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@trendvane.local}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
       CORS_ORIGINS: ${APP_BASE_URL:-http://localhost:8080}
