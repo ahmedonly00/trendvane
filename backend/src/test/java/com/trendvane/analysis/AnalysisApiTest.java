@@ -87,7 +87,7 @@ class AnalysisApiTest {
         when(llm.interpret(anyString(), any())).thenReturn(Optional.empty());
         create(BODY).andExpect(status().isCreated())
             .andExpect(jsonPath("$.interpretationSource").value("TEMPLATE"))
-            .andExpect(jsonPath("$.engineVersion").value("ta-1.1.0"))
+            .andExpect(jsonPath("$.engineVersion").value("ta-1.2.0"))
             .andExpect(jsonPath("$.dataSource").value("BINANCE"))
             .andExpect(jsonPath("$.facts.trend.timeframeBias").value("BULLISH"))
             .andExpect(jsonPath("$.interpretation.summary").isString())

@@ -33,18 +33,20 @@ const range = (low: string, high: string) => (low === high ? low : `${low} – $
 function Zones({ a }: { a: Analysis }) {
   const z = a.facts.zones
   const gaps = a.facts.fairValueGaps ?? []
-  if (!z && gaps.length === 0) return null // analyses made before zones existed
+  const blocks = a.facts.orderBlocks ?? []
+  if (!z && gaps.length === 0 && blocks.length === 0) return null // analyses made before zones existed
   const rows = [
     ...(z?.resistance ?? []).map((r) => ({ k: `r${r.low}${r.high}`, label: 'Resistance', value: `${range(r.low, r.high)} · ${r.touches}×` })),
     ...(z?.support ?? []).map((r) => ({ k: `s${r.low}${r.high}`, label: 'Support', value: `${range(r.low, r.high)} · ${r.touches}×` })),
+    ...blocks.map((b) => ({ k: `b${b.low}${b.high}`, label: b.type === 'BULLISH' ? 'Order block (bullish)' : 'Order block (bearish)', value: range(b.low, b.high) })),
     ...gaps.map((g) => ({ k: `g${g.low}${g.high}`, label: g.type === 'BULLISH' ? 'Open gap (bullish)' : 'Open gap (bearish)', value: range(g.low, g.high) })),
   ]
   return (
     <details className="text-sm" data-testid="zones">
-      <summary className="cursor-pointer text-slate-400">Zones and open gaps ({rows.length})</summary>
+      <summary className="cursor-pointer text-slate-400">Zones, order blocks and open gaps ({rows.length})</summary>
       <div className="mt-2 space-y-1">
         {rows.map((r) => <Row key={r.k} label={r.label} value={r.value} />)}
-        <p className="text-xs text-slate-500">Zones span clustered swing prices; × is how many swings formed them. Gaps are price ranges not yet traded back through.</p>
+        <p className="text-xs text-slate-500">Zones span clustered swing prices; × is how many swings formed them. Order blocks are the last opposite candle before a move that broke a swing, until price closes through them. Gaps are price ranges not yet traded back through.</p>
       </div>
     </details>
   )

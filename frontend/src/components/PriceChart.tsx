@@ -11,7 +11,7 @@ import {
 import type { CandleDto, IndicatorsDto } from '../api/market'
 
 export interface Overlays { ema: boolean; bb: boolean; rsi: boolean; macd: boolean }
-export interface ChartLine { price: number; color: string; title: string; dashed?: boolean }
+export interface ChartLine { price: number; color: string; title: string; dashed?: boolean; dotted?: boolean }
 
 export const line = (times: number[], values: (number | null)[] | undefined) =>
   (values ?? []).flatMap((v, i) => (v == null ? [] : [{ time: times[i] as UTCTimestamp, value: v }]))
@@ -67,7 +67,7 @@ export function PriceChart({ candles, indicators, precision, overlays, lines = [
       upColor: '#10b981', downColor: '#f43f5e', borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#f43f5e',
     })
     candleSeries.setData(candles.map((c) => ({ time: c.t as UTCTimestamp, open: +c.o, high: +c.h, low: +c.l, close: +c.c })))
-    for (const l of lines) candleSeries.createPriceLine({ price: l.price, color: l.color, title: l.title, lineWidth: 1, lineStyle: l.dashed ? 2 : 0, axisLabelVisible: true })
+    for (const l of lines) candleSeries.createPriceLine({ price: l.price, color: l.color, title: l.title, lineWidth: 1, lineStyle: l.dotted ? 1 : l.dashed ? 2 : 0, axisLabelVisible: true })
 
     if (indicators) {
       const { times, series } = indicators

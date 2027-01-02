@@ -40,7 +40,7 @@ Paper account reset, the position-size helper and the admin page were added on 1
 - Daily (D1) analyses use W1 as their higher timeframe; W1 analyses use W1 as their own.
 - Explanations come from `claude-haiku-5-5`. Without `ANTHROPIC_API_KEY`, or if a reply fails the number check twice, a labelled template is used.
 - Each user can run 20 analyses per hour. There is no global token budget or cost dashboard.
-- Zones span the clustered swing prices (a single swing is a zone of zero height). Fair-value gaps are three-bar gaps in the last 100 bars at least 0.1 ATR tall, trimmed as price trades back in; the nearest 4 are kept. No order blocks: their definitions vary too much to compute one reliably. Zones do not yet change the setup rules.
+- Zones span the clustered swing prices (a single swing is a zone of zero height). Fair-value gaps are three-bar gaps in the last 100 bars at least 0.1 ATR tall, trimmed as price trades back in; the nearest 4 are kept. Order blocks follow one fixed rule (other tools define them differently): the last opposite-colour candle before the move whose close first broke a confirmed swing in the last 100 bars, spanning that candle's low to high, until a later close goes through it; the nearest 4 are kept. Zones, gaps and order blocks do not change the setup rules.
 - Follow-up questions see only the stored analysis, never live prices: an answer about an old analysis describes the market as it was then. Up to 20 questions per analysis and 30 per user per hour. An answer with a number not in the analysis is retried once, then refused ("Try rephrasing"); nothing is saved. Two questions sent at the same moment can take an analysis to 21.
 
 ## Paper trading

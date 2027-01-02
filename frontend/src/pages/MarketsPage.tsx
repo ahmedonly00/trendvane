@@ -49,6 +49,13 @@ export function MarketsPage() {
       l.push({ price: +z.low, color, title: name, dashed: true })
       if (z.high !== z.low) l.push({ price: +z.high, color, title: '', dashed: true })
     }
+    // nearest order block of each kind: dotted edges
+    for (const type of ['BULLISH', 'BEARISH'] as const) {
+      const b = shown.facts.orderBlocks?.find((x) => x.type === type)
+      if (!b) continue
+      const color = type === 'BULLISH' ? '#a3e635' : '#f472b6'
+      l.push({ price: +b.low, color, title: type === 'BULLISH' ? 'OB+' : 'OB−', dotted: true }, { price: +b.high, color, title: '', dotted: true })
+    }
     if (shown.status !== 'SETUP') return l
     l.push({ price: +shown.entry!, color: '#38bdf8', title: 'Entry' }, { price: +shown.stopLoss!, color: '#f43f5e', title: 'SL' })
     if (shown.takeProfit1) l.push({ price: +shown.takeProfit1, color: '#10b981', title: 'TP1' })

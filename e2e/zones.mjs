@@ -21,7 +21,7 @@ for (const tf of ['M1', 'W1']) {
 }
 
 const d1 = await (await api('/analyses', { method: 'POST', body: JSON.stringify({ symbol: 'BTCUSD', timeframe: 'D1' }) })).json()
-ok(d1.htfTimeframe === 'W1' && d1.engineVersion === 'ta-1.1.0', `D1 analysis uses W1 as its higher timeframe (${d1.htfTimeframe}, ${d1.engineVersion})`)
+ok(d1.htfTimeframe === 'W1' && d1.engineVersion === 'ta-1.2.0', `D1 analysis uses W1 as its higher timeframe (${d1.htfTimeframe}, ${d1.engineVersion})`)
 const h1 = await (await api('/analyses', { method: 'POST', body: JSON.stringify({ symbol: 'BTCUSD', timeframe: 'H1' }) })).json()
 const z = h1.facts.zones
 ok(z && (z.support.length + z.resistance.length) > 0, `H1 analysis has zones: ${z.support.length} support, ${z.resistance.length} resistance, ${h1.facts.fairValueGaps.length} open gaps`)
@@ -29,11 +29,14 @@ const mid = h1.facts.price ? (+h1.facts.price.bid + +h1.facts.price.ask) / 2 : +
 ok(z.support.every(s => +s.high < mid + 1e-9 || +s.low < mid) && z.resistance.every(r => +r.low > mid - 1e-9 || +r.high > mid),
   'support zones sit at or below the price, resistance at or above')
 ok(z.support.concat(z.resistance).every(x => +x.low <= +x.high), 'every zone has low ≤ high')
+const obs = h1.facts.orderBlocks
+ok(Array.isArray(obs) && obs.every(b => +b.low <= +b.high && ['BULLISH', 'BEARISH'].includes(b.type)), `order blocks listed: ${JSON.stringify(obs)}`)
 
 await p.goto(`${base}/analyses/${h1.id}`); await p.waitForSelector('[data-testid=zones]')
 await p.click('[data-testid=zones] summary')
 const text = await p.textContent('[data-testid=zones]')
 ok(/Support|Resistance/.test(text), 'analysis page lists the zones')
+ok(obs.length === 0 || /Order block/.test(text), 'analysis page lists the order blocks')
 
 await p.goto(`${base}/markets/BTCUSD`); await p.waitForSelector('[data-testid=price-chart] canvas', { timeout: 20000 })
 for (const tf of ['W1', 'M1']) {
