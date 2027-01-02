@@ -135,4 +135,17 @@ class MarketDataTest {
             .andExpect(jsonPath("$.providers[?(@.id=='TWELVEDATA')].details.perMinuteLimit").value(TwelveDataProvider.PER_MINUTE));
         mvc.perform(get("/api/v1/admin/providers").header("Authorization", auth)).andExpect(status().isForbidden());
     }
+
+    @Test
+    void aFailedQuoteIsNotRetriedStraightAway() throws Exception {
+        when(binance.quote(any())).thenThrow(new ProviderException("Binance request failed: HTTP 451"));
+        for (int i = 0; i < 3; i++) {
+            mvc.perform(get("/api/v1/instruments/BTCUSD/quote").header("Authorization", auth))
+                .andExpect(jsonPath("$.dataStatus").value("UNAVAILABLE"));
+        }
+        verify(binance, times(1)).quote(any()); // the next try waits MarketDataService.QUOTE_RETRY_AFTER
+        redis.delete("md:quote-fail:BTCUSD");
+        mvc.perform(get("/api/v1/instruments/BTCUSD/quote").header("Authorization", auth));
+        verify(binance, times(2)).quote(any());
+    }
 }

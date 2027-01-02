@@ -43,10 +43,10 @@ class QuoteStream {
 
     static final long MAX_AGE_MS = 5 * 60_000;
     static final int MAX_SYMBOLS = 10, MAX_PER_USER = 3, MAX_STREAMS = 1000;
-    static final long TICK_WAIT_MS = 500, STALL_MS = 30_000;
+    static final long TICK_WAIT_MS = 500, STALL_MS = 30_000, HEARTBEAT_MS = 15_000;
 
     record Sub(UUID userId, String sessionId, List<String> symbols, SseEmitter emitter, Map<String, String> sent,
-               AtomicLong busySince) {
+               AtomicLong busySince, AtomicLong lastSent) {
         // identity, not value: `sent` changes while the sub is in a hash set, which would make remove() miss it
         @Override public boolean equals(Object o) { return this == o; }
         @Override public int hashCode() { return System.identityHashCode(this); }
@@ -83,7 +83,7 @@ class QuoteStream {
     }
 
     Sub subscribe(UUID userId, String sessionId, List<String> symbols, SseEmitter emitter) {
-        Sub sub = new Sub(userId, sessionId, symbols, emitter, new ConcurrentHashMap<>(), new AtomicLong());
+        Sub sub = new Sub(userId, sessionId, symbols, emitter, new ConcurrentHashMap<>(), new AtomicLong(), new AtomicLong(System.currentTimeMillis()));
         emitter.onCompletion(() -> subs.remove(sub));
         emitter.onTimeout(() -> subs.remove(sub));
         emitter.onError(e -> subs.remove(sub));
@@ -142,17 +142,22 @@ class QuoteStream {
     }
 
     private void push(Sub sub, Map<String, MarketDataController.QuoteDto> seen) {
-        for (String symbol : sub.symbols()) {
-            MarketDataController.QuoteDto q = seen.get(symbol);
-            String key = q.bid() + "|" + q.ask() + "|" + q.dataStatus();
-            if (key.equals(sub.sent().get(symbol))) continue;
-            try {
+        try {
+            for (String symbol : sub.symbols()) {
+                MarketDataController.QuoteDto q = seen.get(symbol);
+                String key = q.bid() + "|" + q.ask() + "|" + q.dataStatus();
+                if (key.equals(sub.sent().get(symbol))) continue;
                 sub.emitter().send(SseEmitter.event().name("quote").data(q, MediaType.APPLICATION_JSON));
                 sub.sent().put(symbol, key);
-            } catch (Exception e) { // client went away
-                subs.remove(sub);
-                return;
+                sub.lastSent().set(System.currentTimeMillis());
             }
+            // nothing changed for a while: a comment line keeps proxies open and finds clients that have gone
+            if (System.currentTimeMillis() - sub.lastSent().get() >= HEARTBEAT_MS) {
+                sub.emitter().send(SseEmitter.event().comment("keep-alive"));
+                sub.lastSent().set(System.currentTimeMillis());
+            }
+        } catch (Exception e) { // client went away
+            subs.remove(sub);
         }
     }
 

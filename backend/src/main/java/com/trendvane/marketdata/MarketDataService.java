@@ -81,6 +81,8 @@ public class MarketDataService {
             + q.asOf().toEpochMilli() + "|" + q.source() + "|" + q.spreadSimulated(), ttl);
     }
 
+    static final Duration QUOTE_RETRY_AFTER = Duration.ofSeconds(15);
+
     public Optional<Quote> quote(String symbol) {
         Instrument inst = instruments.require(symbol);
         String key = "md:quote:" + inst.symbol();
@@ -92,6 +94,9 @@ public class MarketDataService {
         }
         MarketDataProvider provider = providerFor(inst);
         if (provider == null || !provider.isConfigured()) return Optional.empty();
+        // after a failure, wait before asking again: price streams would otherwise retry every second and use up the budget
+        String failKey = "md:quote-fail:" + inst.symbol();
+        if (Boolean.TRUE.equals(redis.hasKey(failKey))) return Optional.empty();
         try {
             Quote q = provider.quote(inst);
             if (q.bid().signum() <= 0 || q.ask().compareTo(q.bid()) < 0) {
@@ -103,6 +108,7 @@ public class MarketDataService {
             return Optional.of(q);
         } catch (ProviderException e) {
             note(provider, e.getMessage());
+            redis.opsForValue().set(failKey, "1", QUOTE_RETRY_AFTER);
             log.warn("Quote fetch failed for {}: {}", inst.symbol(), e.getMessage());
             return Optional.empty();
         }
