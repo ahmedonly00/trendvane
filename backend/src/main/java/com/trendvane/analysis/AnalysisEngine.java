@@ -7,6 +7,7 @@ import com.trendvane.marketdata.Timeframe;
 import com.trendvane.technical.FairValueGaps;
 import com.trendvane.technical.Indicators;
 import com.trendvane.technical.Levels;
+import com.trendvane.technical.OrderBlocks;
 import com.trendvane.technical.Swings;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -25,7 +26,7 @@ import java.util.Map;
  */
 public final class AnalysisEngine {
 
-    public static final String VERSION = "ta-1.1.0";
+    public static final String VERSION = "ta-1.2.0";
     static final int MIN_BARS = 210;
     static final double MIN_RR = 1.5;
     // 90 s: Twelve Data timestamps have minute resolution (see RiskEngine.maxQuoteAge).
@@ -108,6 +109,10 @@ public final class AnalysisEngine {
         facts.put("fairValueGaps", FairValueGaps.open(Indicators.highs(tfBars), Indicators.lows(tfBars), 100, 0.1 * atr).stream()
             .sorted(Comparator.comparingDouble(g -> Math.max(0, Math.max(g.low() - ref, ref - g.high()))))
             .limit(4).map(g -> gap(g, prec)).toList());
+        facts.put("orderBlocks", OrderBlocks.open(Indicators.opens(tfBars), Indicators.highs(tfBars), Indicators.lows(tfBars),
+                Indicators.closes(tfBars), f.swings, 100).stream()
+            .sorted(Comparator.comparingDouble(b -> Math.max(0, Math.max(b.low() - ref, ref - b.high()))))
+            .limit(4).map(b -> block(b, prec)).toList());
         int pct = atrPercentile(f.atrSeries);
         String regime = pct > 95 ? "EXTREME" : pct > 75 ? "HIGH" : pct < 25 ? "LOW" : "NORMAL";
         facts.put("volatility", Map.of("regime", regime, "atrPercentile", String.valueOf(pct)));
@@ -207,6 +212,14 @@ public final class AnalysisEngine {
         m.put("type", g.type().name());
         m.put("low", fmt(g.low(), prec));
         m.put("high", fmt(g.high(), prec));
+        return m;
+    }
+
+    private static Map<String, Object> block(OrderBlocks.Block b, int prec) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("type", b.type().name());
+        m.put("low", fmt(b.low(), prec));
+        m.put("high", fmt(b.high(), prec));
         return m;
     }
 

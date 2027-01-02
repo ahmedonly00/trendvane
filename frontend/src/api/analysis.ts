@@ -30,6 +30,7 @@ export interface Analysis {
     setup?: { confluenceBand?: string; confluenceFactors?: string[] }
     zones?: { support: Zone[]; resistance: Zone[] }
     fairValueGaps?: { type: 'BULLISH' | 'BEARISH'; low: string; high: string }[]
+    orderBlocks?: { type: 'BULLISH' | 'BEARISH'; low: string; high: string }[]
   }
   interpretation: Interpretation
   interpretationSource: 'LLM' | 'TEMPLATE'

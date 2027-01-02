@@ -24,6 +24,10 @@ public final class Indicators {
         return c.stream().mapToDouble(x -> x.close().doubleValue()).toArray();
     }
 
+    public static double[] opens(List<Candle> c) {
+        return c.stream().mapToDouble(x -> x.open().doubleValue()).toArray();
+    }
+
     public static double[] highs(List<Candle> c) {
         return c.stream().mapToDouble(x -> x.high().doubleValue()).toArray();
     }
