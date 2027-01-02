@@ -39,6 +39,15 @@ public class SessionRevocations {
         }
     }
 
+    /** The given sessions that are signed out, in one round trip. */
+    public java.util.Set<String> revokedAmong(java.util.List<String> sessionIds) {
+        if (sessionIds.isEmpty()) return java.util.Set.of();
+        java.util.List<String> values = redis.opsForValue().multiGet(sessionIds.stream().map(SessionRevocations::key).toList());
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (int i = 0; i < sessionIds.size(); i++) if (values != null && values.get(i) != null) out.add(sessionIds.get(i));
+        return out;
+    }
+
     public boolean isRevoked(String sessionId) {
         return Boolean.TRUE.equals(redis.hasKey(key(sessionId)));
     }

@@ -81,9 +81,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cd frontend && npm audit --audit-level=high
-      # backend: known vulnerabilities in the Maven dependencies, transitive ones included (OSV database, no key)
+      # backend: Maven resolves the exact dependency tree into a CycloneDX SBOM (pom.xml alone gave the scanner 20 of ~170 packages)
+      - uses: actions/setup-java@v4
+        if: always()
+        with: { distribution: temurin, java-version: '21', cache: maven }
       - name: Backend dependency scan
         if: always()
         run: |
-          go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest
-          "$(go env GOPATH)/bin/osv-scanner" scan source --lockfile backend/pom.xml
+          cd backend && ./mvnw -B -q org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom -DoutputFormat=json -DoutputName=bom -DincludeTestScope=false
+          docker run --rm -v "$PWD/target:/src" ghcr.io/google/osv-scanner:latest scan source -L /src/bom.json

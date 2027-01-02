@@ -90,6 +90,32 @@ class QuoteStreamTest {
     }
 
     @Test
+    void aClientThatStopsReadingDoesNotHoldUpTheOthers() throws Exception {
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var stuck = new org.springframework.web.servlet.mvc.method.annotation.SseEmitter(60_000L) {
+            @Override public void send(SseEventBuilder b) throws java.io.IOException {
+                try { release.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            }
+        };
+        var got = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        var fine = new org.springframework.web.servlet.mvc.method.annotation.SseEmitter(60_000L) {
+            @Override public void send(SseEventBuilder b) { got.add(b.build().toString()); }
+        };
+        UUID user = UUID.randomUUID();
+        stream.subscribe(user, null, List.of("BTCUSD"), stuck);
+        stream.subscribe(UUID.randomUUID(), null, List.of("BTCUSD"), fine);
+        try {
+            long t0 = System.nanoTime();
+            stream.tick();
+            stream.tick(); // the stuck one is still sending: skipped, not queued again
+            assertThat((System.nanoTime() - t0) / 1_000_000).isLessThan(2 * QuoteStream.TICK_WAIT_MS + 500);
+            assertThat(got).hasSize(1); // delivered on the first tick despite the stuck client; unchanged price after
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
     void requestsAreValidatedAndLimited() throws Exception {
         mvc.perform(get("/api/v1/stream/quotes").param("symbols", "BTCUSD")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/stream/quotes").param("symbols", "NOPE").header("Authorization", auth)).andExpect(status().isNotFound());
